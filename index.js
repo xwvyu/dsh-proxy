@@ -9,7 +9,7 @@
 
 import { readFileSync } from 'node:fs'
 import z from '@deepseek-ai/schemastery'
-import { PROVIDER_MODES, PROXY_MODES, createEngine, readSection } from './lib/proxy-core.js'
+import { DEFAULT_TEST_URL, PROVIDER_MODES, PROXY_MODES, createEngine, readSection } from './lib/proxy-core.js'
 
 export { readSection }
 
@@ -61,6 +61,14 @@ export const Config = z.object({
   exportEnv: z.boolean().default(true).volatile(),
   /** Keep loopback traffic direct regardless of the bypass rules. */
   bypassLoopback: z.boolean().default(true).volatile(),
+  /** Optional custom loopback rules (empty array uses built-in defaults). */
+  loopbackRules: z.array(String).default([]).volatile(),
+  /** Keep private LAN and *.local traffic direct regardless of the bypass rules. */
+  bypassLan: z.boolean().default(true).volatile(),
+  /** Optional custom LAN rules (empty array uses built-in defaults). */
+  lanRules: z.array(String).default([]).volatile(),
+  /** Saved reusable manual proxy URLs for quick selection. */
+  presets: z.array(String).default([]).volatile(),
   /** Optional per-provider route overrides keyed by provider id (provider > global). */
   providers: z.dict(ProviderConfig).default({}).volatile(),
 })
@@ -97,6 +105,21 @@ function collectAvailableProviders(llm) {
     // Ignore if listConfigurableProviders is unavailable.
   }
   return [...byId.values()]
+}
+
+/** Parse an http(s) URL and return its normalized href (auto-prefixing https:// for bare hosts), or null. */
+function parseProbeUrl(raw) {
+  let text = typeof raw === 'string' ? raw.trim() : ''
+  if (!text) return null
+  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(text)) text = `https://${text}`
+  try {
+    const parsed = new URL(text)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+    if (!parsed.hostname) return null
+    return parsed.href
+  } catch {
+    return null
+  }
 }
 
 /** Parse an http(s) URL and return its origin, or null if unusable. */
@@ -228,9 +251,11 @@ export function apply(ctx, config) {
       methods: ['GET'],
       requestBody: 'buffered',
       fetch: (request) => {
+        let forceRefresh = false
         try {
           const url = new URL(request.url, 'http://localhost')
-          if (url.searchParams.get('refresh') === '1') engine.refreshSystemProxy()
+          forceRefresh = url.searchParams.get('refresh') === '1'
+          if (forceRefresh) engine.refreshSystemProxy()
         } catch {
           // Ignore malformed request URLs.
         }
@@ -239,6 +264,7 @@ export function apply(ctx, config) {
           {
             ...(engine.getStatus() ?? { ok: false, code: 'uninitialized' }),
             availableProviders: collectAvailableProviders(llmService),
+            detectedSystemProxy: engine.peekSystemProxy(forceRefresh),
             version: BOOT_VERSION,
             diskVersion: diskVersion ?? BOOT_VERSION,
             restartRequired: Boolean(BOOT_VERSION && diskVersion && diskVersion !== BOOT_VERSION),
@@ -267,11 +293,22 @@ export function apply(ctx, config) {
           body = {}
         }
         const provider = typeof body?.provider === 'string' ? body.provider.trim() : ''
+        const requestedUrl = typeof body?.url === 'string' && body.url.trim()
+          ? parseProbeUrl(body.url)
+          : null
+        if (typeof body?.url === 'string' && body.url.trim() && !requestedUrl) {
+          return Response.json(
+            { ok: false, code: 'invalid-url', error: 'Invalid http(s) test URL' },
+            { status: 400, headers: { 'cache-control': 'no-store' } },
+          )
+        }
         const origin = provider ? providerProbeOrigin(llmService, settingsService, provider) : null
+        const targetUrl = requestedUrl || origin || undefined
+        const isDefault204 = !targetUrl || targetUrl === DEFAULT_TEST_URL
         const result = await engine.testConnection({
           provider: provider || undefined,
-          url: origin || undefined,
-          acceptAnyHttp: Boolean(origin),
+          url: targetUrl,
+          acceptAnyHttp: !isDefault204,
         })
         return Response.json(result, { headers: { 'cache-control': 'no-store' } })
       },

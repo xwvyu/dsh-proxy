@@ -10,10 +10,11 @@ Configure it in **Settings → General → Network proxy**, or click the globe b
 
 ## Highlights
 
-- **Global proxy**: switch between **Direct**, **Follow system** (Windows Registry, macOS `scutil`, or environment variables, with automatic 30-second change detection and on-demand Refresh), and **Manual** (`http://`, `https://`, `socks5://`, or bare `host:port` auto-prefixed as `http://`), with custom `noProxy` bypass rules (also merged in system mode), loopback bypass, and optional child-process env export.
+- **Global proxy**: switch between **Direct**, **Follow system** (Windows Registry, macOS `scutil`, Linux GNOME `gsettings` / KDE `kioslaverc`, or environment variables, with automatic 30-second change detection and on-demand Refresh), and **Manual** (`http://`, `https://`, `socks5://`, or bare `host:port` auto-prefixed as `http://`), with custom `noProxy` bypass rules (including IPv4 CIDR like `192.168.0.0/16`, also merged in system mode), loopback & LAN bypass, reusable proxy presets, and optional child-process env export.
 - **Per-provider overrides**: toggle **Custom** on any model provider to pick one of the same three routing modes — **Direct** (bypass global proxy), **Follow system**, or **Manual** HTTP(S)/SOCKS5 — applied to model streaming and model discovery (`provider > global`).
-- **One-click connectivity test**: test either the global route or any individual provider's route right from Settings with HTTP status, latency, and clear error diagnostics (connection refused, timeout, DNS, HTTP 407 proxy auth).
-- **Restart indicator**: if the plugin is updated on disk without restarting DSH (or Host and client versions differ), the sidebar globe dot turns amber and a subtle notice appears in the quick menu and Settings card.
+- **Connectivity testing**: test the global route against presets (`gstatic`, `GitHub`, `OpenAI`, `DeepSeek`) or any custom URL, test any individual provider, or run **Test all** across all providers in parallel — with HTTP status, latency, actual route, and classified diagnostics (connection refused, timeout, DNS, HTTP 407 proxy auth).
+- **Quick presets & system fill**: save reusable proxy URLs as clickable chips and fill the detected OS proxy into any manual field in one click.
+- **Sidebar quick menu & accurate status dot**: reflects the real applied route (green = proxying, gray = direct, red = configured to proxy but unavailable/error, amber = restart required) and offers inline route status, quick connectivity testing, and system proxy refresh.
 - **Live apply**: all fields are Cordis volatile configs; changes take effect on the next request without restarting DSH.
 
 ## Install
@@ -35,7 +36,7 @@ Requirements and setup:
 | Mode | Behavior |
 | --- | --- |
 | `direct` | Global: restores Harness's default outbound routing. Per-provider: forces that provider's requests direct, bypassing any global proxy. |
-| `system` | Follows the OS/ambient proxy: reads Windows Registry `Internet Settings` (`ProxyEnable`/`ProxyServer`/`ProxyOverride`) on Windows, `scutil --proxy` on macOS, and checks `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`/`NO_PROXY` environment variables first on both. PAC scripts cannot be executed as routes and are explicitly reported as unsupported. |
+| `system` | Follows the OS/ambient proxy: checks `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`/`NO_PROXY` environment variables first, then reads Windows Registry `Internet Settings` (`ProxyEnable`/`ProxyServer`/`ProxyOverride`) on Windows, `scutil --proxy` on macOS, or GNOME (`gsettings`) / KDE (`kioslaverc`) on Linux. PAC scripts cannot be executed as routes and are explicitly reported as unsupported. |
 | `manual` | Routes through the configured `proxy` URL: `http://host:port`, `https://host:port`, or `socks5://[user:pass@]host:port` (`socks5h` and `socks` are treated as `socks5`). |
 | `inherit` *(per-provider only)* | Follows the global proxy setting. |
 
@@ -45,9 +46,13 @@ Requirements and setup:
 | --- | --- | --- |
 | `mode` | `direct` | Global mode: `direct`, `system`, or `manual`. |
 | `proxy` | `""` | Global manual proxy URL (`http(s)://`, `socks5://`, or bare `host:port` auto-prefixed as `http://`, optional userinfo). |
-| `noProxy` | `[]` | Custom bypass rules in curl style (`host`, `.suffix`, `host:port`, `127.*`, `*.corp`, `*`, `<local>`). Applied in manual mode and merged with the OS bypass list in system mode. |
+| `noProxy` | `[]` | Custom bypass rules in curl style (`host`, `.suffix`, `host:port`, `127.*`, `*.corp`, IPv4/IPv6 CIDR like `192.168.0.0/16`, `169.254/16`, `fc00::/7`, `*`, `<local>`). Applied in manual mode and merged with the OS bypass list in system mode. |
 | `exportEnv` | `true` | Export `HTTP(S)_PROXY` / `NO_PROXY` to child processes started later (shell commands, curl, git, stdio MCP servers, etc.). Existing manually set bypass entries are preserved. |
-| `bypassLoopback` | `true` | Always keep `localhost`, `127.0.0.0/8`, `::1`, and `0.0.0.0` direct. Disable to proxy loopback traffic too. |
+| `bypassLoopback` | `true` | Always keep loopback hosts direct. Disable to proxy loopback traffic too. |
+| `loopbackRules` | `[]` | Custom loopback rules (empty = built-in defaults: `localhost`, `127.0.0.0/8`, `::1`, `0.0.0.0`). Editable in Settings under **Customize ranges**. |
+| `bypassLan` | `true` | Always keep private LAN & link-local addresses direct — ideal for LAN Ollama, LM Studio, vLLM, Docker, or WSL services. |
+| `lanRules` | `[]` | Custom LAN rules (empty = built-in defaults: `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `fc00::/7`, `fe80::/10`, `*.local`). Editable in Settings under **Customize ranges**. |
+| `presets` | `[]` | Reusable manual proxy URLs shown as one-click chips next to global and per-provider manual proxy inputs. |
 | `providers` | `{}` | Per-provider overrides keyed by provider ID (`{ [providerId]: { mode, proxy } }`). Overrides take precedence over the global route for that provider's streaming and model discovery calls. |
 
 Example `cordis.patch.yml` snippet:

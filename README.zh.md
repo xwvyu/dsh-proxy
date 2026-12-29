@@ -10,10 +10,11 @@ DeepSeek Harness 进程内出站请求的运行时开关式代理插件，支持
 
 ## 特性
 
-- **全局代理**：三档路由 **直连 / 跟随系统 / 手动代理**（支持 HTTP(S)、SOCKS5 及裸 `host:port` 自动补全 `http://`）；「跟随系统」自动每 30 秒感知系统代理开关/端口变更，点「刷新」也可立即重新探测；自定义 `noProxy` 直连规则在手动和跟随系统模式下均生效（后者与系统绕过列表合并），并支持本地回环绕过与子进程环境变量导出。
+- **全局代理**：三档路由 **直连 / 跟随系统 / 手动代理**（支持 HTTP(S)、SOCKS5 及裸 `host:port` 自动补全 `http://`）；「跟随系统」支持 Windows 注册表、macOS `scutil`、Linux GNOME `gsettings` / KDE `kioslaverc` 与环境变量，并自动每 30 秒感知变更；支持自定义 `noProxy` 规则（含 `192.168.0.0/16` 等 IPv4 CIDR 网段，跟随系统模式下自动合并）、本地回环与局域网绕过、常用代理预设，以及子进程环境变量导出。
 - **按模型供应商覆盖**：在任意模型供应商行开启 **「单独配置」** 开关，即可为其选择与全局一致的三档路由 **直连（绕过全局代理）/ 跟随系统 / 手动代理**（优先级：供应商 > 全局），作用于对话请求与模型列表拉取。
-- **一键测试连接**：支持测试全局路由或任意单个模型供应商的连通性，返回 HTTP 状态、延迟毫秒数与明确错误原因（连接被拒绝、超时、DNS 失败、407 鉴权等）。
-- **重启提示**：当磁盘插件版本与运行中的 Host 版本不一致（或前后端版本不一致）时，侧栏地球图标小圆点会变为橙黄色，并在快捷菜单与设置卡片顶部给出轻量重启提示。
+- **连通性测试增强**：全局测试支持切换预设目标（`gstatic` / `GitHub` / `OpenAI` / `DeepSeek`）或输入自定义网址；供应商列表支持单行测试与一键 **「测试全部」**，返回 HTTP 状态、延迟毫秒数、真实路径与明确错误原因（连接被拒绝、超时、DNS 失败、407 鉴权等）。
+- **常用代理预设与一键填入**：支持一键填入当前检测到的系统代理地址，或把常用代理存为快捷标签，在全局与各供应商间一键复用。
+- **侧栏地球菜单与真实状态指示**：圆点按 Host 真实生效路由显示（绿 = 代理生效，灰 = 直连，红 = 代理不可用/配置失败，黄 = 需重启生效），弹出菜单内直接展示当前代理状态并支持快捷测试连接与刷新系统代理。
 - **热生效**：所有配置均为 Cordis volatile 字段，保存即对下一次请求生效，无需重启 DSH。
 
 ## 安装
@@ -35,7 +36,7 @@ install_bundle target="@xwvyu/dsh-proxy" registry="https://registry.npmjs.org"
 | 模式 | 行为 |
 | --- | --- |
 | `direct` | 全局：恢复 Harness 默认路由。按供应商：强制该供应商直连，绕过全局代理。 |
-| `system` | 跟随系统代理：Windows 读注册表 `Internet Settings`（`ProxyEnable`/`ProxyServer`/`ProxyOverride`），macOS 读 `scutil --proxy`，两者都先看 `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`/`NO_PROXY` 环境变量。PAC 脚本无法执行为路由，会明确报告“无法跟随”。 |
+| `system` | 跟随系统代理：优先读取 `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`/`NO_PROXY` 环境变量，其次 Windows 读注册表 `Internet Settings`（`ProxyEnable`/`ProxyServer`/`ProxyOverride`），macOS 读 `scutil --proxy`，Linux 读 GNOME（`gsettings`）或 KDE（`kioslaverc`）。PAC 脚本无法执行为路由，会明确报告“无法跟随”。 |
 | `manual` | 使用 `proxy` 指定的地址：`http://host:port`、`https://host:port` 或 `socks5://[user:pass@]host:port`（`socks5h`、`socks` 视为 `socks5`）。 |
 | `inherit` *（仅供应商级）* | 跟随全局代理设置。 |
 
@@ -45,9 +46,13 @@ install_bundle target="@xwvyu/dsh-proxy" registry="https://registry.npmjs.org"
 | --- | --- | --- |
 | `mode` | `direct` | 全局模式：`direct` / `system` / `manual`。 |
 | `proxy` | 空 | 全局手动代理地址；支持 `http(s)://`、`socks5://` 或裸 `host:port`（自动补 `http://`），可带 userinfo。 |
-| `noProxy` | `[]` | 自定义直连规则（curl 风格：`host`、`.suffix`、`host:port`、`127.*`、`*.corp`、`*`、`<local>`）；手动模式直接生效，跟随系统模式下与系统绕过规则自动合并。 |
+| `noProxy` | `[]` | 自定义直连规则（curl 风格：`host`、`.suffix`、`host:port`、`127.*`、`*.corp`、IPv4/IPv6 CIDR 网段如 `192.168.0.0/16`、`169.254/16`、`fc00::/7`、`*`、`<local>`）；手动模式直接生效，跟随系统模式下与系统绕过规则自动合并。 |
 | `exportEnv` | `true` | 将全局代理作为 `HTTP(S)_PROXY`/`NO_PROXY` 导出给之后启动的子进程（shell/curl/git、MCP stdio 服务等）。手写 `NO_PROXY` 等变量不会被覆盖。 |
-| `bypassLoopback` | `true` | `localhost`、`127.0.0.0/8`、`::1`、`0.0.0.0` 始终直连。关闭后回环流量也走代理。 |
+| `bypassLoopback` | `true` | 本地回环地址始终直连。关闭后回环流量也走代理。 |
+| `loopbackRules` | `[]` | 自定义本地回环规则（留空使用默认：`localhost`、`127.0.0.0/8`、`::1`、`0.0.0.0`），可在设置里点 **「自定义范围」** 增删或一键恢复默认。 |
+| `bypassLan` | `true` | 私有局域网与链路本地地址始终直连，方便局域网内的 Ollama / LM Studio / vLLM / Docker / WSL 服务。 |
+| `lanRules` | `[]` | 自定义局域网规则（留空使用默认：`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`、`169.254.0.0/16`、`fc00::/7`、`fe80::/10`、`*.local`），可在设置里点 **「自定义范围」** 增删或一键恢复默认。 |
+| `presets` | `[]` | 常用手动代理地址列表，会在全局与各供应商手动输入框下方显示为快捷标签。 |
 | `providers` | `{}` | 按模型供应商 ID 覆盖的配置字典（`{ [providerId]: { mode, proxy } }`），优先级高于全局设置。 |
 
 `cordis.patch.yml` 示例：

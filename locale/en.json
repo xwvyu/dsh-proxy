@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Network proxy",
-    "description": "Routes outbound requests made inside the Harness through an HTTP(S) or SOCKS5 proxy without a restart, with optional per-provider overrides. Choose Direct, Follow system (Windows registry, macOS system settings, or proxy environment variables), or Manual in Settings → General → Network proxy, configure per-provider overrides (provider > global) for model streaming and discovery, and use the sidebar globe button to switch global mode in one click."
+    "description": "Routes outbound requests made inside the Harness through an HTTP(S) or SOCKS5 proxy without a restart, with global routing and per-provider overrides. Supports Direct, Follow system (Windows Registry, macOS scutil, Linux GNOME/KDE, or proxy environment variables), and Manual modes, CIDR & LAN bypass, reusable proxy presets, one-click connectivity tests, and a sidebar quick switch."
   }
 }
