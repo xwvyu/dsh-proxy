@@ -11,10 +11,12 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react')
     const h = React.createElement
+    const memo = typeof React.memo === 'function' ? React.memo : (comp) => comp
     const NS = 'dsh-proxy'
-    const CLIENT_VERSION = '0.4.1'
+    const CLIENT_VERSION = '0.4.2'
     const STATUS_PATH = 'api/dsh-proxy/status'
     const TEST_PATH = 'api/dsh-proxy/test'
+    const EMPTY_LIST = []
     const MODES = ['direct', 'system', 'manual']
     const PROVIDER_MODES = ['inherit', 'direct', 'system', 'manual']
     const DEFAULT_LOOPBACK_RULES = ['localhost', '127.0.0.0/8', '::1', '0.0.0.0']
@@ -760,14 +762,20 @@ window.__ModuleLoader__.load({
       return React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
     }
 
-    /** Shared status store so ProxyRow and ProxyQuick share one coalesced fetch stream with instant online/focus sync and zero re-render flicker. */
+    /** Shared status store so ProxyRow and ProxyQuick share one coalesced fetch stream, one adaptive poll timer, ETag 304 short-circuiting, and zero re-render flicker. */
     const routeStore = (() => {
+      const NOT_MODIFIED = Symbol('not-modified')
       const readOnline = () => (typeof navigator === 'undefined' ? true : navigator.onLine !== false)
       let state = { status: null, loading: true, refreshing: false, online: readOnline() }
       const listeners = new Set()
+      const pollers = new Map()
+      let nextPollerId = 1
+      let pollTimer = null
+      let activePollMs = 0
       let inFlight = null
       let inFlightForced = false
       let consecutiveFailures = 0
+      let lastEtag = ''
       let lastStatusJson = ''
       let lastAutoTriggerAt = 0
       let globalListenersAttached = false
@@ -779,15 +787,54 @@ window.__ModuleLoader__.load({
         }
       }
 
+      const stopPollTimer = () => {
+        if (pollTimer !== null) {
+          window.clearInterval(pollTimer)
+          pollTimer = null
+          activePollMs = 0
+        }
+      }
+
+      const syncPollTimer = () => {
+        if (typeof window === 'undefined') return
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+          stopPollTimer()
+          return
+        }
+        let minMs = 0
+        for (const ms of pollers.values()) {
+          if (ms > 0 && (minMs === 0 || ms < minMs)) minMs = ms
+        }
+        if (minMs <= 0) {
+          stopPollTimer()
+          return
+        }
+        if (pollTimer !== null && activePollMs === minMs) return
+        stopPollTimer()
+        activePollMs = minMs
+        pollTimer = window.setInterval(() => {
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+            stopPollTimer()
+            return
+          }
+          void refresh(false, true)
+        }, minMs)
+      }
+
       const fetchOnce = async (forceRedetect) => {
         const url = new URL(STATUS_PATH, document.baseURI)
         if (forceRedetect) url.searchParams.set('refresh', '1')
+        const headers = lastEtag && !forceRedetect ? { 'if-none-match': lastEtag } : undefined
         const response = await fetch(url, {
           credentials: 'same-origin',
           cache: 'no-store',
+          ...(headers ? { headers } : {}),
           signal: AbortSignal.timeout(8000),
         })
+        if (response.status === 304) return NOT_MODIFIED
         if (!response.ok) throw new Error(`HTTP ${response.status}`)
+        const etag = response.headers?.get?.('etag') || ''
+        if (etag) lastEtag = etag
         return await response.json()
       }
 
@@ -813,12 +860,21 @@ window.__ModuleLoader__.load({
             }
           }
           const onlineNow = readOnline()
+          if (ok && next === NOT_MODIFIED && state.status !== null) {
+            consecutiveFailures = 0
+            if (state.online === onlineNow && !state.loading && !state.refreshing) return state.status
+            emit({ status: state.status, loading: false, refreshing: false, online: onlineNow })
+            return state.status
+          }
           if (ok && next && typeof next === 'object') {
             consecutiveFailures = 0
-            let nextJson = ''
-            try { nextJson = JSON.stringify(next) } catch {}
-            const unchanged = Boolean(nextJson && nextJson === lastStatusJson && state.status !== null && state.online === onlineNow)
-            lastStatusJson = nextJson
+            let unchanged = false
+            if (!lastEtag) {
+              let nextJson = ''
+              try { nextJson = JSON.stringify(next) } catch {}
+              unchanged = Boolean(nextJson && nextJson === lastStatusJson && state.status !== null && state.online === onlineNow)
+              lastStatusJson = nextJson
+            }
             if (unchanged && !state.loading && !state.refreshing) return state.status
             emit({
               status: unchanged ? state.status : next,
@@ -830,7 +886,10 @@ window.__ModuleLoader__.load({
           }
           consecutiveFailures += 1
           const keepExisting = state.status !== null && consecutiveFailures < 2
-          if (!keepExisting) lastStatusJson = ''
+          if (!keepExisting) {
+            lastStatusJson = ''
+            lastEtag = ''
+          }
           emit({
             status: keepExisting ? state.status : null,
             loading: false,
@@ -867,6 +926,7 @@ window.__ModuleLoader__.load({
         triggerLiveSync()
       }
       const onVisibility = () => {
+        syncPollTimer()
         if (typeof document !== 'undefined' && document.visibilityState === 'visible') triggerLiveSync()
       }
 
@@ -882,10 +942,22 @@ window.__ModuleLoader__.load({
       const detachGlobal = () => {
         if (!globalListenersAttached || typeof window === 'undefined') return
         globalListenersAttached = false
+        stopPollTimer()
         window.removeEventListener('online', onOnline)
         window.removeEventListener('offline', onOffline)
         window.removeEventListener('focus', onFocus)
         if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility)
+      }
+
+      const registerPoller = (ms) => {
+        if (!ms || ms <= 0) return () => {}
+        const id = nextPollerId++
+        pollers.set(id, ms)
+        syncPollTimer()
+        return () => {
+          pollers.delete(id)
+          syncPollTimer()
+        }
       }
 
       return {
@@ -898,25 +970,19 @@ window.__ModuleLoader__.load({
             if (listeners.size === 0) detachGlobal()
           }
         },
+        registerPoller,
         refresh,
       }
     })()
 
-    /** The applied-route snapshot, shared across settings & sidebar without duplicate polling or loading flicker. */
+    /** The applied-route snapshot, shared across settings & sidebar with one adaptive poll timer and zero loading flicker. */
     function useRouteStatus(revision, pollMs = 0) {
       const snap = React.useSyncExternalStore(routeStore.subscribe, routeStore.getSnapshot, routeStore.getSnapshot)
       const refresh = React.useCallback((forceRedetect = false) => routeStore.refresh(forceRedetect, false), [])
       React.useEffect(() => {
         void routeStore.refresh(false, true)
       }, [revision])
-      React.useEffect(() => {
-        if (!pollMs || pollMs <= 0) return undefined
-        const timer = window.setInterval(() => {
-          if (document.visibilityState === 'hidden') return
-          void routeStore.refresh(false, true)
-        }, pollMs)
-        return () => { window.clearInterval(timer) }
-      }, [pollMs])
+      React.useEffect(() => routeStore.registerPoller(pollMs), [pollMs])
       return { ...snap, refresh }
     }
 
@@ -1018,7 +1084,7 @@ window.__ModuleLoader__.load({
     }
 
     /** Structured frosted-glass card for global, per-provider, and sidebar probe results. */
-    function TestResultCard({ t, res, compact = false, onDismiss = null }) {
+    const TestResultCard = memo(function TestResultCard({ t, res, compact = false, onDismiss = null }) {
       if (!res) return null
       const exitData = res.kind === 'exit-ip' ? res : res.exit
       const geoParts = []
@@ -1083,7 +1149,7 @@ window.__ModuleLoader__.load({
             title: exitTooltip || undefined,
           }, exitIp)),
         !res.ok && res.code === 'network-error' && res.error && h('div', { className: 'dshp-testDetailErr' }, res.error))
-    }
+    })
 
     function GlobeIcon({ size = 18 }) {
       return h('svg', {
@@ -1132,7 +1198,7 @@ window.__ModuleLoader__.load({
     }
 
     /** Custom frosted-glass dropdown positioned with fixed viewport coordinates (never clipped). */
-    function TargetDropdown({ value, disabled, t, onChange }) {
+    const TargetDropdown = memo(function TargetDropdown({ value, disabled, t, onChange }) {
       const [open, setOpen] = React.useState(false)
       const [pos, setPos] = React.useState(null)
       const trigger = React.useRef(null)
@@ -1226,7 +1292,7 @@ window.__ModuleLoader__.load({
               h('span', { className: 'dshp-ddCheck', 'aria-hidden': true },
                 active && h(CheckIcon, { size: 13 })))
           })))
-    }
+    })
 
     /** Determine the sidebar globe dot visual state from real Host routing and live liveness. */
     function quickDotState(mode, status, restartMessage, online = true) {
@@ -2030,6 +2096,30 @@ window.__ModuleLoader__.load({
         }
       }
 
+      const available = Array.isArray(route.status?.availableProviders) ? route.status.availableProviders : EMPTY_LIST
+      const { visibleProviders, suggestions } = React.useMemo(() => {
+        const availableById = new Map(available.map((entry) => [entry.id, entry]))
+        const visibleMap = new Map()
+        for (const entry of available) {
+          if (entry.active) visibleMap.set(entry.id, { id: entry.id, name: entry.name || entry.id, active: true })
+        }
+        for (const id of [...Object.keys(provDrafts), ...extraProvIds]) {
+          if (visibleMap.has(id)) continue
+          const info = availableById.get(id)
+          visibleMap.set(id, { id, name: info?.name || id, active: Boolean(info?.active) })
+        }
+        return {
+          visibleProviders: [...visibleMap.values()],
+          suggestions: available.filter((entry) => !visibleMap.has(entry.id)),
+        }
+      }, [available, provDrafts, extraProvIds])
+      const filteredSuggestions = React.useMemo(() => {
+        const provQuery = newProvId.trim().toLowerCase()
+        if (!provQuery) return suggestions
+        return suggestions.filter((entry) => entry.id.toLowerCase().includes(provQuery)
+          || String(entry.name || '').toLowerCase().includes(provQuery))
+      }, [suggestions, newProvId])
+
       if (snapshot.status === 'unavailable') return null
 
       const field = (labelText, control, subText) => h('label', { className: 'dshp-field' },
@@ -2240,24 +2330,6 @@ window.__ModuleLoader__.load({
             }, t('providerAdd'))))
       }
 
-      const available = Array.isArray(route.status?.availableProviders) ? route.status.availableProviders : []
-      const availableById = new Map(available.map((entry) => [entry.id, entry]))
-      const visibleMap = new Map()
-      for (const entry of available) {
-        if (entry.active) visibleMap.set(entry.id, { id: entry.id, name: entry.name || entry.id, active: true })
-      }
-      for (const id of [...Object.keys(provDrafts), ...extraProvIds]) {
-        if (visibleMap.has(id)) continue
-        const info = availableById.get(id)
-        visibleMap.set(id, { id, name: info?.name || id, active: Boolean(info?.active) })
-      }
-      const visibleProviders = [...visibleMap.values()]
-      const suggestions = available.filter((entry) => !visibleMap.has(entry.id))
-      const provQuery = newProvId.trim().toLowerCase()
-      const filteredSuggestions = provQuery
-        ? suggestions.filter((entry) => entry.id.toLowerCase().includes(provQuery)
-          || String(entry.name || '').toLowerCase().includes(provQuery))
-        : suggestions
       const appliedProviders = route.status?.providers ?? {}
       const probeTargets = route.status?.probeTargets ?? {}
 

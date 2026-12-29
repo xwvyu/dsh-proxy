@@ -8,15 +8,18 @@
  */
 
 import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import z from '@deepseek-ai/schemastery'
 import { DEFAULT_TEST_URL, PROVIDER_MODES, PROXY_MODES, createEngine, readSection } from './lib/proxy-core.js'
 
 export { readSection }
 
-/** Read the plugin version from package.json on disk, or null if unreadable. */
-function readDiskVersion() {
+const PKG_URL = new URL('./package.json', import.meta.url)
+
+/** Read the plugin version synchronously once at Host boot, or null if unreadable. */
+function readDiskVersionSync() {
   try {
-    const raw = readFileSync(new URL('./package.json', import.meta.url), 'utf8')
+    const raw = readFileSync(PKG_URL, 'utf8')
     const parsed = JSON.parse(raw)
     return typeof parsed?.version === 'string' && parsed.version.trim() ? parsed.version.trim() : null
   } catch {
@@ -25,7 +28,37 @@ function readDiskVersion() {
 }
 
 /** Version loaded into this Host process when the plugin module was imported. */
-const BOOT_VERSION = readDiskVersion()
+const BOOT_VERSION = readDiskVersionSync()
+
+const DISK_VERSION_TTL_MS = 30_000
+let cachedDiskVersion = BOOT_VERSION
+let cachedDiskVersionAt = Date.now()
+let diskVersionInFlight = null
+
+/** Non-blocking, 30s-cached read of on-disk package.json version (never blocks status polls). */
+async function readDiskVersionAsync(force = false) {
+  const now = Date.now()
+  if (!force && now - cachedDiskVersionAt < DISK_VERSION_TTL_MS) {
+    return cachedDiskVersion
+  }
+  if (diskVersionInFlight) return diskVersionInFlight
+  const run = readFile(PKG_URL, 'utf8')
+    .then((raw) => {
+      const parsed = JSON.parse(raw)
+      cachedDiskVersion = typeof parsed?.version === 'string' && parsed.version.trim() ? parsed.version.trim() : null
+      cachedDiskVersionAt = Date.now()
+      return cachedDiskVersion
+    })
+    .catch(() => {
+      cachedDiskVersionAt = Date.now()
+      return cachedDiskVersion
+    })
+    .finally(() => {
+      if (diskVersionInFlight === run) diskVersionInFlight = null
+    })
+  diskVersionInFlight = run
+  return run
+}
 
 /** Cordis plugin id; matches the Loader row id and the settings namespace. */
 export const name = 'dsh-proxy'
@@ -289,6 +322,7 @@ export function apply(ctx, config) {
   let settingsService = null
   let providerMetaCache = null
   let providerMetaCachedAt = 0
+  let providerMetaVersion = 0
   const PROVIDER_META_TTL_MS = 10_000
   const invalidateProviderMeta = () => {
     providerMetaCache = null
@@ -360,16 +394,20 @@ export function apply(ctx, config) {
         } catch {
           // Keep last known snapshot on transient OS proxy read failure.
         }
-        const diskVersion = readDiskVersion()
         const now = Date.now()
         if (forceRefresh || !providerMetaCache || now - providerMetaCachedAt >= PROVIDER_META_TTL_MS) {
           const availableProviders = collectAvailableProviders(llmService)
           const currentProviders = section().providers
           const probeTargets = collectProbeTargets(llmService, settingsService, availableProviders, currentProviders)
-          providerMetaCache = { availableProviders, probeTargets }
+          const nextMetaJson = JSON.stringify([availableProviders, probeTargets])
+          if (!providerMetaCache || providerMetaCache.sig !== nextMetaJson) {
+            providerMetaVersion += 1
+          }
+          providerMetaCache = { availableProviders, probeTargets, sig: nextMetaJson }
           providerMetaCachedAt = now
         }
-        const [detectedSystemProxy, health] = await Promise.all([
+        const [diskVersion, detectedSystemProxy, health] = await Promise.all([
+          readDiskVersionAsync(forceRefresh),
           engine.peekSystemProxyAsync(forceRefresh).catch(() => null),
           engine.checkRoutesHealth(forceRefresh).catch(() => ({
             proxyReachable: null,
@@ -378,6 +416,18 @@ export function apply(ctx, config) {
           })),
         ])
         const baseStatus = engine.getStatus() ?? { ok: false, code: 'uninitialized', providers: {} }
+        const provHealthSig = Object.entries(health.providers ?? {})
+          .map(([id, ph]) => `${id}:${ph?.reachable ? 1 : 0}:${ph?.error ?? ''}`)
+          .sort()
+          .join(',')
+        const etag = `W/"${baseStatus.generation ?? 0}:${health.proxyReachable === null ? 'n' : health.proxyReachable ? '1' : '0'}:${health.proxyReachableError ?? ''}:${baseStatus.proxyDegraded?.at ?? ''}:${detectedSystemProxy?.endpoint ?? ''}:${diskVersion ?? BOOT_VERSION ?? ''}:${providerMetaVersion}:${provHealthSig}"`
+        const ifNoneMatch = request?.headers?.get?.('if-none-match')
+        if (!forceRefresh && ifNoneMatch && ifNoneMatch === etag) {
+          return new Response(null, {
+            status: 304,
+            headers: { etag, 'cache-control': 'no-store' },
+          })
+        }
         const mergedProviders = {}
         for (const [id, entry] of Object.entries(baseStatus.providers ?? {})) {
           const ph = health.providers?.[id]
@@ -398,7 +448,7 @@ export function apply(ctx, config) {
             diskVersion: diskVersion ?? BOOT_VERSION,
             restartRequired: Boolean(BOOT_VERSION && diskVersion && diskVersion !== BOOT_VERSION),
           },
-          { headers: { 'cache-control': 'no-store' } },
+          { headers: { etag, 'cache-control': 'no-store' } },
         )
       },
     })
@@ -466,12 +516,24 @@ export function apply(ctx, config) {
 
         if (provider) {
           const savedTestUrl = currentSection.providers?.[provider]?.testUrl ?? ''
-          const resolved = resolveProviderProbeTarget(
-            llmService,
-            settingsService,
-            provider,
-            requestedUrl || savedTestUrl,
-          )
+          let resolved
+          if (requestedUrl) {
+            resolved = { url: requestedUrl, source: 'custom' }
+          } else {
+            const now = Date.now()
+            if (!providerMetaCache || now - providerMetaCachedAt >= PROVIDER_META_TTL_MS) {
+              const availableProviders = collectAvailableProviders(llmService)
+              const probeTargets = collectProbeTargets(llmService, settingsService, availableProviders, currentSection.providers)
+              const nextMetaJson = JSON.stringify([availableProviders, probeTargets])
+              if (!providerMetaCache || providerMetaCache.sig !== nextMetaJson) {
+                providerMetaVersion += 1
+              }
+              providerMetaCache = { availableProviders, probeTargets, sig: nextMetaJson }
+              providerMetaCachedAt = now
+            }
+            resolved = providerMetaCache.probeTargets?.[provider]
+              ?? resolveProviderProbeTarget(llmService, settingsService, provider, savedTestUrl)
+          }
           const isDefault204 = resolved.url === DEFAULT_TEST_URL
           const probed = await runUnifiedProbe(
             {
