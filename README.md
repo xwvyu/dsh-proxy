@@ -10,9 +10,9 @@ Configure it in **Settings → General → Network proxy**, or click the globe b
 
 ## Highlights
 
-- **Global proxy**: switch between **Direct**, **Follow system** (Windows Registry, macOS `scutil`, Linux GNOME `gsettings` / KDE `kioslaverc`, or environment variables, with automatic 30-second change detection and on-demand Refresh), and **Manual** (`http://`, `https://`, `socks5://`, or bare `host:port` auto-prefixed as `http://`), with custom `noProxy` bypass rules (including IPv4/IPv6 CIDR like `192.168.0.0/16` and `fc00::/7`, also merged in system mode), loopback & LAN bypass, reusable proxy presets, and optional child-process env export.
+- **Global proxy**: switch between **Direct**, **Follow system** (Windows Registry, macOS `scutil`, Linux GNOME `gsettings` / KDE `kioslaverc`, or environment variables, with event-driven instant focus/online sync, low-overhead background change detection, and TCP proxy port reachability checks), and **Manual** (`http://`, `https://`, `socks5://`, or bare `host:port` auto-prefixed as `http://`), with custom `noProxy` bypass rules (including IPv4/IPv6 CIDR like `192.168.0.0/16` and `fc00::/7`, also merged in system mode), loopback & LAN bypass, reusable proxy presets, and optional child-process env export.
 - **Per-provider overrides**: toggle **Custom** on any model provider to pick one of the same three routing modes — **Direct** (bypass global proxy), **Follow system**, or **Manual** HTTP(S)/SOCKS5 — applied to model streaming and model discovery (`provider > global`).
-- **Connectivity testing**: test the global route against presets (`gstatic`, `GitHub`, `OpenAI`, `DeepSeek`) or any custom URL, test any individual provider, or run **Test all** across all providers in parallel — with HTTP status, latency, actual route, and classified diagnostics (connection refused, timeout, DNS, HTTP 407 proxy auth).
+- **Unified connectivity & real exit-region testing**: every **Test connection**, per-provider **Test**, or **Test all** check probes both target reachability (`gstatic`, `GitHub`, `OpenAI`, `DeepSeek`, provider API, or any custom URL) and the real outbound exit region/IP in parallel — racing all configured exit-IP sources concurrently (`ipinfo.io`, `api.ip.sb`, `cloudflare.com/cdn-cgi/trace`, or your own custom JSON / trace / plain-text IP endpoints editable under **Exit sources**) so slow or blocked geo-IP endpoints never stall testing. Every built-in or user-added custom model provider also supports an optional custom `testUrl`.
 - **Quick presets & system fill**: save reusable proxy URLs as clickable chips and fill the detected OS proxy into any manual field in one click.
 - **Sidebar quick menu & accurate status dot**: reflects the real applied route (green = proxying, gray = direct, red = configured to proxy but unavailable/error, amber = restart required) and offers inline route status, quick connectivity testing, and system proxy refresh.
 - **Live apply**: all fields are Cordis volatile configs; changes take effect on the next request without restarting DSH.
@@ -52,8 +52,10 @@ Requirements and setup:
 | `loopbackRules` | `[]` | Custom loopback rules (empty = built-in defaults: `localhost`, `127.0.0.0/8`, `::1`, `0.0.0.0`). Editable in Settings under **Customize ranges**. |
 | `bypassLan` | `true` | Always keep private LAN & link-local addresses direct — ideal for LAN Ollama, LM Studio, vLLM, Docker, or WSL services. |
 | `lanRules` | `[]` | Custom LAN rules (empty = built-in defaults: `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `fc00::/7`, `fe80::/10`, `*.local`). Editable in Settings under **Customize ranges**. |
+| `detectExitIp` | `true` | Detect real outbound exit region & IP in parallel during connection tests. Editable under **Exit sources**. |
+| `exitProbes` | `[]` | Custom exit-IP detection endpoints raced in parallel (empty = built-in `ipinfo.io/json`, `api.ip.sb/geoip`, `cloudflare.com/cdn-cgi/trace`). Supports JSON geo-IP APIs, Cloudflare trace, and plain-text IP URLs. |
 | `presets` | `[]` | Reusable manual proxy URLs shown as one-click chips next to global and per-provider manual proxy inputs. |
-| `providers` | `{}` | Per-provider overrides keyed by provider ID (`{ [providerId]: { mode, proxy } }`). Overrides take precedence over the global route for that provider's streaming and model discovery calls. |
+| `providers` | `{}` | Per-provider overrides keyed by provider ID (`{ [providerId]: { mode, proxy, testUrl } }`). Route overrides take precedence over the global route for that provider's streaming and model discovery calls; optional `testUrl` overrides the connectivity test target for built-in or user-added custom providers. |
 
 Example `cordis.patch.yml` snippet:
 
@@ -66,6 +68,7 @@ Example `cordis.patch.yml` snippet:
       anthropic:
         mode: manual
         proxy: socks5://127.0.0.1:1080
+        testUrl: https://api.anthropic.com
       openai:
         mode: system
       deepseek-official:

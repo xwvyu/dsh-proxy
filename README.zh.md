@@ -10,9 +10,9 @@ DeepSeek Harness 进程内出站请求的运行时开关式代理插件，支持
 
 ## 特性
 
-- **全局代理**：三档路由 **直连 / 跟随系统 / 手动代理**（支持 HTTP(S)、SOCKS5 及裸 `host:port` 自动补全 `http://`）；「跟随系统」支持 Windows 注册表、macOS `scutil`、Linux GNOME `gsettings` / KDE `kioslaverc` 与环境变量，并自动每 30 秒感知变更；支持自定义 `noProxy` 规则（含 `192.168.0.0/16`、`fc00::/7` 等 IPv4/IPv6 CIDR 网段，跟随系统模式下自动合并）、本地回环与局域网绕过、常用代理预设，以及子进程环境变量导出。
+- **全局代理**：三档路由 **直连 / 跟随系统 / 手动代理**（支持 HTTP(S)、SOCKS5 及裸 `host:port` 自动补全 `http://`）；「跟随系统」支持 Windows 注册表、macOS `scutil`、Linux GNOME `gsettings` / KDE `kioslaverc` 与环境变量，支持窗口聚焦/断网重连即时同步、低开销异步变更感知与代理端口 TCP 存活探测；支持自定义 `noProxy` 规则（含 `192.168.0.0/16`、`fc00::/7` 等 IPv4/IPv6 CIDR 网段，跟随系统模式下自动合并）、本地回环与局域网绕过、常用代理预设，以及子进程环境变量导出。
 - **按模型供应商覆盖**：在任意模型供应商行开启 **「单独配置」** 开关，即可为其选择与全局一致的三档路由 **直连（绕过全局代理）/ 跟随系统 / 手动代理**（优先级：供应商 > 全局），作用于对话请求与模型列表拉取。
-- **连通性测试增强**：全局测试支持切换预设目标（`gstatic` / `GitHub` / `OpenAI` / `DeepSeek`）或输入自定义网址；供应商列表支持单行测试与一键 **「测试全部」**，返回 HTTP 状态、延迟毫秒数、真实路径与明确错误原因（连接被拒绝、超时、DNS 失败、407 鉴权等）。
+- **一键连通性与真实出口地区检测**：点击全局「测试连接」、单行供应商「测试」或「测试全部」时，会并行检测目标站可达性与当前路由的真实出口地区/IP，并对所有已启用的出口检测源（默认 `ipinfo.io` / `api.ip.sb` / `cloudflare.com/cdn-cgi/trace`，可在设置里点 **「出口源」** 自定义增删任意 JSON / trace / 纯文本 IP 接口）并发竞速取最快结果，不被慢/超时的源拖慢。任意内置或自定义模型供应商均支持配置专属 `testUrl` 测试地址。
 - **常用代理预设与一键填入**：支持一键填入当前检测到的系统代理地址，或把常用代理存为快捷标签，在全局与各供应商间一键复用。
 - **侧栏地球菜单与真实状态指示**：圆点按 Host 真实生效路由显示（绿 = 代理生效，灰 = 直连，红 = 代理不可用/配置失败，黄 = 需重启生效），弹出菜单内直接展示当前代理状态并支持快捷测试连接与刷新系统代理。
 - **热生效**：所有配置均为 Cordis volatile 字段，保存即对下一次请求生效，无需重启 DSH。
@@ -52,8 +52,10 @@ install_bundle target="@xwvyu/dsh-proxy" registry="https://registry.npmjs.org"
 | `loopbackRules` | `[]` | 自定义本地回环规则（留空使用默认：`localhost`、`127.0.0.0/8`、`::1`、`0.0.0.0`），可在设置里点 **「自定义范围」** 增删或一键恢复默认。 |
 | `bypassLan` | `true` | 私有局域网与链路本地地址始终直连，方便局域网内的 Ollama / LM Studio / vLLM / Docker / WSL 服务。 |
 | `lanRules` | `[]` | 自定义局域网规则（留空使用默认：`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`、`169.254.0.0/16`、`fc00::/7`、`fe80::/10`、`*.local`），可在设置里点 **「自定义范围」** 增删或一键恢复默认。 |
+| `detectExitIp` | `true` | 测试连接时是否自动并行检测真实出口地区 / IP，可在 **「出口源」** 面板开关。 |
+| `exitProbes` | `[]` | 自定义出口检测源列表（留空使用默认：`ipinfo.io/json`、`api.ip.sb/geoip`、`cloudflare.com/cdn-cgi/trace`），测试时并行竞速取最快有效响应，支持 JSON、Cloudflare trace 与纯文本 IP 接口。 |
 | `presets` | `[]` | 常用手动代理地址列表，会在全局与各供应商手动输入框下方显示为快捷标签。 |
-| `providers` | `{}` | 按模型供应商 ID 覆盖的配置字典（`{ [providerId]: { mode, proxy } }`），优先级高于全局设置。 |
+| `providers` | `{}` | 按模型供应商 ID 覆盖的配置字典（`{ [providerId]: { mode, proxy, testUrl } }`），路由优先级高于全局设置；可选 `testUrl` 用于自定义该供应商（含手动新增的自定义供应商）的连通性测试地址。 |
 
 `cordis.patch.yml` 示例：
 
@@ -66,6 +68,7 @@ install_bundle target="@xwvyu/dsh-proxy" registry="https://registry.npmjs.org"
       anthropic:
         mode: manual
         proxy: socks5://127.0.0.1:1080
+        testUrl: https://api.anthropic.com
       openai:
         mode: system
       deepseek-official:

@@ -44,6 +44,8 @@ export const ProviderConfig = z.object({
   mode: z.union(PROVIDER_MODES).default('inherit'),
   /** Manual proxy URL for this provider: http(s)://host:port or socks5://[user:pass@]host:port. */
   proxy: z.string().default(''),
+  /** Optional custom connectivity test URL for this provider (blank = auto-detect). */
+  testUrl: z.string().default(''),
 })
 
 /**
@@ -67,6 +69,10 @@ export const Config = z.object({
   bypassLan: z.boolean().default(true).volatile(),
   /** Optional custom LAN rules (empty array uses built-in defaults). */
   lanRules: z.array(String).default([]).volatile(),
+  /** Whether Test Connection also detects real outbound exit region & IP. */
+  detectExitIp: z.boolean().default(true).volatile(),
+  /** Optional custom exit-IP detection endpoints raced in parallel (empty = built-in ipinfo, ip.sb, cloudflare). */
+  exitProbes: z.array(String).default([]).volatile(),
   /** Saved reusable manual proxy URLs for quick selection. */
   presets: z.array(String).default([]).volatile(),
   /** Optional per-provider route overrides keyed by provider id (provider > global). */
@@ -147,23 +153,50 @@ const WELL_KNOWN_PROVIDER_ORIGINS = {
   mistral: 'https://api.mistral.ai',
 }
 
-/**
- * Resolve the target origin for testing a provider's route:
- * 1. Configured `baseURL` from the provider's settings section (`settingsNs` + `settingsPath`)
- * 2. Any `baseURLEnv` environment variable declared by the adapter
- * 3. Adapter's `defaultBaseURL`
- * 4. Well-known official provider origin fallback
- */
-function providerProbeOrigin(llm, settings, providerId) {
-  if (!providerId) return null
+/** Build once-per-snapshot lookup maps so resolving N providers never calls `settings.describe()` N times. */
+function buildProbeLookup(llm, settings) {
+  const configurableById = new Map()
   try {
-    const configurable = llm?.listConfigurableProviders?.() ?? []
-    const hit = configurable.find((entry) => entry?.provider === providerId)
+    for (const entry of llm?.listConfigurableProviders?.() ?? []) {
+      if (entry?.provider) configurableById.set(entry.provider, entry)
+    }
+  } catch {
+    // Ignore when adapter discovery is unavailable.
+  }
 
-    if (hit?.settingsNs && typeof settings?.describe === 'function') {
-      try {
-        const descriptors = settings.describe({ redactSecrets: true }) ?? []
-        const desc = descriptors.find((d) => d?.ns === hit.settingsNs)
+  const descriptorByNs = new Map()
+  if (configurableById.size > 0 && typeof settings?.describe === 'function') {
+    try {
+      for (const desc of settings.describe({ redactSecrets: true }) ?? []) {
+        if (desc?.ns) descriptorByNs.set(desc.ns, desc)
+      }
+    } catch {
+      // Ignore if settings snapshot is temporarily unavailable.
+    }
+  }
+
+  return { configurableById, descriptorByNs }
+}
+
+/**
+ * Resolve the target URL and source for testing a provider's route:
+ * 1. Custom `testUrl` configured by the user (`custom`)
+ * 2. Configured `baseURL` from the provider's settings section (`config`)
+ * 3. Any `baseURLEnv` environment variable declared by the adapter (`env`)
+ * 4. Adapter's `defaultBaseURL` or well-known official provider origin (`default`)
+ * 5. Built-in connectivity fallback (`fallback`: gstatic generate_204)
+ */
+function resolveProviderProbeTarget(llm, settings, providerId, customTestUrl = '', lookup = null) {
+  const custom = parseProbeUrl(customTestUrl)
+  if (custom) return { url: custom, source: 'custom' }
+
+  if (providerId) {
+    try {
+      const maps = lookup ?? buildProbeLookup(llm, settings)
+      const hit = maps.configurableById.get(providerId)
+
+      if (hit?.settingsNs) {
+        const desc = maps.descriptorByNs.get(hit.settingsNs)
         let node = desc?.value
         for (const seg of hit.settingsPath ?? []) {
           if (!node || typeof node !== 'object') { node = undefined; break }
@@ -172,23 +205,76 @@ function providerProbeOrigin(llm, settings, providerId) {
         const configured = httpOrigin(
           node?.baseURL ?? node?.baseUrl ?? node?.endpoint ?? node?.protocol?.baseURL,
         )
-        if (configured) return configured
-      } catch {
-        // Fall through to env / defaultBaseURL.
+        if (configured) return { url: configured, source: 'config' }
       }
+
+      for (const envName of hit?.baseURLEnv ?? []) {
+        const fromEnv = httpOrigin(process.env[envName])
+        if (fromEnv) return { url: fromEnv, source: 'env' }
+      }
+
+      const fromDefault = httpOrigin(hit?.defaultBaseURL)
+      if (fromDefault) return { url: fromDefault, source: 'default' }
+    } catch {
+      // Fall through to well-known map.
     }
 
-    for (const envName of hit?.baseURLEnv ?? []) {
-      const fromEnv = httpOrigin(process.env[envName])
-      if (fromEnv) return fromEnv
+    if (WELL_KNOWN_PROVIDER_ORIGINS[providerId]) {
+      return { url: WELL_KNOWN_PROVIDER_ORIGINS[providerId], source: 'default' }
     }
-
-    const fromDefault = httpOrigin(hit?.defaultBaseURL)
-    if (fromDefault) return fromDefault
-  } catch {
-    // Fall through to well-known map.
   }
-  return WELL_KNOWN_PROVIDER_ORIGINS[providerId] ?? null
+
+  return { url: DEFAULT_TEST_URL, source: 'fallback' }
+}
+
+/** Collect resolved probe targets for all discovered and user-configured providers in a single settings pass. */
+function collectProbeTargets(llm, settings, availableProviders, configuredProviders) {
+  const ids = new Set()
+  for (const entry of availableProviders ?? []) {
+    if (entry?.id) ids.add(entry.id)
+  }
+  for (const id of Object.keys(configuredProviders ?? {})) {
+    if (id) ids.add(id)
+  }
+  const lookup = buildProbeLookup(llm, settings)
+  const targets = {}
+  for (const id of ids) {
+    const customTestUrl = configuredProviders?.[id]?.testUrl ?? ''
+    targets[id] = resolveProviderProbeTarget(llm, settings, id, customTestUrl, lookup)
+  }
+  return targets
+}
+
+/** Attach compact exit-IP metadata (or explicit exit failure) to a connectivity probe result. */
+function attachExitInfo(connResult, exitResult, exitRequested = false) {
+  if (!connResult) return connResult
+  if (connResult.bypassed || connResult.code === 'refused' || connResult.code === 'proxy-auth') {
+    return connResult
+  }
+  if (exitResult?.ok) {
+    return {
+      ...connResult,
+      exit: {
+        ip: exitResult.ip ?? null,
+        country: exitResult.country ?? null,
+        region: exitResult.region ?? null,
+        city: exitResult.city ?? null,
+        org: exitResult.org ?? null,
+        colo: exitResult.colo ?? null,
+        source: exitResult.source ?? null,
+      },
+    }
+  }
+  if (exitRequested && connResult.ok && exitResult && !exitResult.ok) {
+    return {
+      ...connResult,
+      exitError: {
+        code: exitResult.code ?? 'network-error',
+        error: exitResult.error ?? 'Exit-IP probe failed',
+      },
+    }
+  }
+  return connResult
 }
 
 /**
@@ -201,9 +287,20 @@ export function apply(ctx, config) {
   const section = () => readSection(config)
   let llmService = null
   let settingsService = null
+  let providerMetaCache = null
+  let providerMetaCachedAt = 0
+  const PROVIDER_META_TTL_MS = 10_000
+  const invalidateProviderMeta = () => {
+    providerMetaCache = null
+    providerMetaCachedAt = 0
+  }
 
   engine.apply(section())
-  ctx.on('loader/volatile-update', () => engine.apply(section()))
+  ctx.on('loader/volatile-update', () => {
+    invalidateProviderMeta()
+    engine.apply(section())
+  })
+  ctx.on('settings/document-updated', () => invalidateProviderMeta())
   ctx.effect(() => () => engine.restore(), 'dsh-proxy: dispatcher lifetime')
 
   // The general settings group owns this section's UI, so no automatic page.
@@ -250,21 +347,53 @@ export function apply(ctx, config) {
       path: STATUS_PATH,
       methods: ['GET'],
       requestBody: 'buffered',
-      fetch: (request) => {
+      fetch: async (request) => {
         let forceRefresh = false
         try {
           const url = new URL(request.url, 'http://localhost')
           forceRefresh = url.searchParams.get('refresh') === '1'
-          if (forceRefresh) engine.refreshSystemProxy()
         } catch {
           // Ignore malformed request URLs.
         }
+        try {
+          await engine.refreshSystemProxyAsync(forceRefresh ? 0 : 5_000)
+        } catch {
+          // Keep last known snapshot on transient OS proxy read failure.
+        }
         const diskVersion = readDiskVersion()
+        const now = Date.now()
+        if (forceRefresh || !providerMetaCache || now - providerMetaCachedAt >= PROVIDER_META_TTL_MS) {
+          const availableProviders = collectAvailableProviders(llmService)
+          const currentProviders = section().providers
+          const probeTargets = collectProbeTargets(llmService, settingsService, availableProviders, currentProviders)
+          providerMetaCache = { availableProviders, probeTargets }
+          providerMetaCachedAt = now
+        }
+        const [detectedSystemProxy, health] = await Promise.all([
+          engine.peekSystemProxyAsync(forceRefresh).catch(() => null),
+          engine.checkRoutesHealth(forceRefresh).catch(() => ({
+            proxyReachable: null,
+            proxyReachableError: null,
+            providers: {},
+          })),
+        ])
+        const baseStatus = engine.getStatus() ?? { ok: false, code: 'uninitialized', providers: {} }
+        const mergedProviders = {}
+        for (const [id, entry] of Object.entries(baseStatus.providers ?? {})) {
+          const ph = health.providers?.[id]
+          mergedProviders[id] = ph
+            ? { ...entry, reachable: ph.reachable, reachableError: ph.error ?? null }
+            : entry
+        }
         return Response.json(
           {
-            ...(engine.getStatus() ?? { ok: false, code: 'uninitialized' }),
-            availableProviders: collectAvailableProviders(llmService),
-            detectedSystemProxy: engine.peekSystemProxy(forceRefresh),
+            ...baseStatus,
+            providers: mergedProviders,
+            proxyReachable: health.proxyReachable,
+            proxyReachableError: health.proxyReachableError ?? null,
+            availableProviders: providerMetaCache.availableProviders,
+            probeTargets: providerMetaCache.probeTargets,
+            detectedSystemProxy,
             version: BOOT_VERSION,
             diskVersion: diskVersion ?? BOOT_VERSION,
             restartRequired: Boolean(BOOT_VERSION && diskVersion && diskVersion !== BOOT_VERSION),
@@ -293,24 +422,81 @@ export function apply(ctx, config) {
           body = {}
         }
         const provider = typeof body?.provider === 'string' ? body.provider.trim() : ''
-        const requestedUrl = typeof body?.url === 'string' && body.url.trim()
-          ? parseProbeUrl(body.url)
-          : null
-        if (typeof body?.url === 'string' && body.url.trim() && !requestedUrl) {
+        const mode = typeof body?.mode === 'string' ? body.mode.trim() : ''
+
+        if (mode === 'exit-ip') {
+          const result = await engine.probeExitInfo({
+            provider: provider || undefined,
+            force: Boolean(body?.force),
+          })
+          return Response.json(result, { headers: { 'cache-control': 'no-store' } })
+        }
+
+        const rawRequestedUrl = typeof body?.url === 'string' ? body.url.trim() : ''
+        const requestedUrl = rawRequestedUrl ? parseProbeUrl(rawRequestedUrl) : null
+        if (rawRequestedUrl && !requestedUrl) {
           return Response.json(
             { ok: false, code: 'invalid-url', error: 'Invalid http(s) test URL' },
             { status: 400, headers: { 'cache-control': 'no-store' } },
           )
         }
-        const origin = provider ? providerProbeOrigin(llmService, settingsService, provider) : null
-        const targetUrl = requestedUrl || origin || undefined
+
+        const currentSection = section()
+        const includeExit = body?.includeExit !== undefined
+          ? Boolean(body.includeExit)
+          : currentSection.detectExitIp !== false
+
+        const runUnifiedProbe = async (connOptions, exitProvider) => {
+          if (!includeExit) {
+            return engine.testConnection(connOptions)
+          }
+          const exitAbort = new AbortController()
+          const exitPromise = engine.probeExitInfo({
+            provider: exitProvider || undefined,
+            signal: exitAbort.signal,
+          }).catch(() => null)
+          const connResult = await engine.testConnection(connOptions)
+          if (!connResult.ok || connResult.bypassed) {
+            exitAbort.abort()
+            return connResult
+          }
+          const exitResult = await exitPromise
+          return attachExitInfo(connResult, exitResult, true)
+        }
+
+        if (provider) {
+          const savedTestUrl = currentSection.providers?.[provider]?.testUrl ?? ''
+          const resolved = resolveProviderProbeTarget(
+            llmService,
+            settingsService,
+            provider,
+            requestedUrl || savedTestUrl,
+          )
+          const isDefault204 = resolved.url === DEFAULT_TEST_URL
+          const probed = await runUnifiedProbe(
+            {
+              provider,
+              url: resolved.url,
+              acceptAnyHttp: !isDefault204,
+            },
+            provider,
+          )
+          return Response.json(
+            { ...probed, targetSource: resolved.source },
+            { headers: { 'cache-control': 'no-store' } },
+          )
+        }
+
+        const targetUrl = requestedUrl || undefined
         const isDefault204 = !targetUrl || targetUrl === DEFAULT_TEST_URL
-        const result = await engine.testConnection({
-          provider: provider || undefined,
-          url: targetUrl,
-          acceptAnyHttp: !isDefault204,
-        })
-        return Response.json(result, { headers: { 'cache-control': 'no-store' } })
+        const probed = await runUnifiedProbe(
+          {
+            url: targetUrl,
+            acceptAnyHttp: !isDefault204,
+          },
+          '',
+        )
+        return Response.json(probed, { headers: { 'cache-control': 'no-store' } })
       },
     })
     if (disposeTest) {
