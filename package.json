@@ -1,6 +1,6 @@
 {
   "name": "@xwvyu/dsh-proxy",
-  "version": "0.1.14",
+  "version": "0.1.15",
   "description": "Runtime-switchable outbound proxy for DeepSeek Harness: direct, follow-system, or manual HTTP(S)/SOCKS5, applied without a restart.",
   "license": "MIT",
   "repository": {
