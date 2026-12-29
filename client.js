@@ -12,7 +12,7 @@ window.__ModuleLoader__.load({
     const React = require('react')
     const h = React.createElement
     const NS = 'dsh-proxy'
-    const CLIENT_VERSION = '0.4.0'
+    const CLIENT_VERSION = '0.4.1'
     const STATUS_PATH = 'api/dsh-proxy/status'
     const TEST_PATH = 'api/dsh-proxy/test'
     const MODES = ['direct', 'system', 'manual']
@@ -160,6 +160,7 @@ window.__ModuleLoader__.load({
         providerPlaceholder: 'anthropic, openai, google...',
         providerAdd: '添加',
         providerRemove: '移除',
+        providerManualTag: '手动添加',
         providerAppliedDirect: '强制直连（绕过全局代理）',
         providerPendingUrl: '请输入代理地址后生效（当前仍同全局）',
         providerFallback: '未生效，已回退全局',
@@ -301,6 +302,7 @@ window.__ModuleLoader__.load({
         providerPlaceholder: 'anthropic, openai, google...',
         providerAdd: 'Add',
         providerRemove: 'Remove',
+        providerManualTag: 'Added',
         providerAppliedDirect: 'Forced direct (bypasses global proxy)',
         providerPendingUrl: 'Enter a proxy URL to apply (currently following global)',
         providerFallback: 'inactive, falling back to global',
@@ -500,19 +502,31 @@ window.__ModuleLoader__.load({
 .dshp-error .dshp-dot{box-shadow:0 0 0 3px color-mix(in srgb,var(--dsw-alias-state-error-primary,#dc2626) 16%,transparent)}
 .dshp-section{display:flex;flex-direction:column;gap:10px}
 .dshp-sectionHead{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.dshp-provGroup{display:flex;flex-direction:column;border-radius:16px;border:1px solid var(--dshp-hairline);background:var(--dshp-fill-subtle);overflow:hidden}
-.dshp-provRow{display:flex;flex-direction:column;gap:10px;padding:12px 16px;transition:background-color .14s ease}
-.dshp-provRow+.dshp-provRow{border-top:1px solid var(--dshp-hairline)}
-.dshp-provRow:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 2.2%,transparent)}
-.dshp-provRow[data-custom="true"]{background:color-mix(in srgb,var(--dsw-alias-label-primary) 3%,transparent)}
+.dshp-provGroup{display:flex;flex-direction:column;gap:8px;border-radius:0;border:0;background:transparent;overflow:visible}
+.dshp-provRow{position:relative;display:flex;flex-direction:column;gap:10px;padding:12px 14px;border-radius:14px;border:1px solid var(--dshp-hairline-strong);background:var(--dshp-glass-bg);box-shadow:var(--dshp-glass-shadow);transition:border-color .14s ease,background-color .14s ease,box-shadow .14s ease}
+.dshp-provRow:hover{border-color:var(--dsw-alias-label-primary)}
+.dshp-provTag{font-size:12px;line-height:16px;padding:1px 7px;border-radius:999px;border:1px solid var(--dshp-hairline-strong);color:var(--dsw-alias-label-primary);opacity:.86;font-family:var(--dshp-font-sans);white-space:nowrap}
+.dshp-provRow[data-manual="true"] .dshp-iconBtn{border:1px solid var(--dshp-hairline);color:var(--dsw-alias-label-primary);opacity:.78}
+.dshp-provRow[data-manual="true"] .dshp-iconBtn:hover:not(:disabled){opacity:1;border-color:var(--dshp-hairline-strong);background:var(--dshp-fill-hover)}
 .dshp-provHead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .dshp-provInfo{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
 .dshp-provTitleLine{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-.dshp-provName{font-size:14px;font-weight:550;line-height:20px;color:var(--dsw-alias-label-primary)}
-.dshp-provId{font-size:12px;line-height:17px;padding:1px 7px;border-radius:5px;background:var(--dshp-fill-control);color:var(--dsw-alias-label-secondary);font-family:var(--dshp-font-mono)}
-.dshp-provMeta{display:inline-flex;align-items:center;gap:6px;font-size:12px;line-height:18px;letter-spacing:.01em;color:var(--dsw-alias-label-secondary)}
+.dshp-provName{font-size:14px;font-weight:600;line-height:20px;color:var(--dsw-alias-label-primary)}
+.dshp-provId{font-size:12px;line-height:17px;padding:1px 7px;border-radius:5px;border:1px solid var(--dshp-hairline);background:var(--dshp-fill-control);color:var(--dsw-alias-label-primary);opacity:.86;font-family:var(--dshp-font-mono)}
+.dshp-provMeta{display:inline-flex;align-items:center;gap:6px;font-size:12px;line-height:18px;letter-spacing:.01em;color:var(--dsw-alias-label-primary);opacity:.8}
+.dshp-provRow[data-custom="true"] .dshp-provMeta{opacity:.94}
 .dshp-provControls{display:flex;align-items:center;gap:10px;flex:none}
-.dshp-provOverrideBody{display:flex;flex-direction:column;gap:10px;padding-top:10px;border-top:1px solid var(--dshp-hairline)}
+.dshp-provControls .dshp-pillBtnGhost{background:var(--dshp-fill-control);border:1px solid var(--dshp-hairline);color:var(--dsw-alias-label-primary)}
+.dshp-provControls .dshp-pillBtnGhost:hover:not(:disabled){background:var(--dshp-fill-hover);border-color:var(--dshp-hairline-strong);color:var(--dsw-alias-label-primary)}
+.dshp-provControls .dshp-switchWrap{color:var(--dsw-alias-label-primary);opacity:.82}
+.dshp-provControls .dshp-switchWrap:hover:not(:disabled),.dshp-provControls .dshp-switchWrap[aria-checked="true"]{opacity:1}
+.dshp-provControls .dshp-switchWrap[aria-checked="false"] .dshp-switchTrack{background:color-mix(in srgb,var(--dsw-alias-label-primary) 22%,transparent)}
+.dshp-provOverrideBody{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:11px;border:1px solid var(--dshp-hairline);background:var(--dshp-fill-subtle)}
+.dshp-provOverrideBody .dshp-seg{background:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent)}
+.dshp-provOverrideBody .dshp-segBtn[data-active="true"]{box-shadow:0 1px 2px rgb(0 0 0 / 10%),0 0 0 1px var(--dshp-hairline-strong)}
+.dshp-provOverrideBody .dshp-segBtn:not([data-active="true"]){color:var(--dsw-alias-label-primary);opacity:.72}
+.dshp-provOverrideBody .dshp-fieldLabel{font-weight:600}
+.dshp-provOverrideBody .dshp-fieldSub{color:var(--dsw-alias-label-secondary);opacity:.95}
 .dshp-provOverrideHead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .dshp-switchWrap{display:inline-flex;align-items:center;gap:7px;border:0;background:transparent;padding:2px 0;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;font-weight:500;line-height:18px;cursor:pointer;white-space:nowrap;transition:color .14s ease}
 .dshp-switchWrap:hover:not(:disabled),.dshp-switchWrap[aria-checked="true"]{color:var(--dsw-alias-label-primary)}
@@ -529,8 +543,9 @@ window.__ModuleLoader__.load({
 .dshp-iconBtn:disabled{opacity:.45;cursor:default}
 .dshp-addRow{display:flex;align-items:center;gap:8px}
 .dshp-addRow .dshp-input{flex:1;min-width:0}
-.dshp-btn{flex:none;padding:7px 14px;border:0;border-radius:9px;background:var(--dshp-fill-control);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;font-weight:500;line-height:20px;cursor:pointer;white-space:nowrap;transition:background-color .14s ease}
-.dshp-btn:hover:not(:disabled){background:var(--dshp-fill-hover)}
+.dshp-addRow .dshp-btn{border-color:var(--dshp-hairline-strong)}
+.dshp-btn{flex:none;padding:7px 14px;border:1px solid var(--dshp-hairline);border-radius:9px;background:var(--dshp-fill-control);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;font-weight:500;line-height:20px;cursor:pointer;white-space:nowrap;transition:background-color .14s ease,border-color .14s ease}
+.dshp-btn:hover:not(:disabled){background:var(--dshp-fill-hover);border-color:var(--dshp-hairline-strong)}
 .dshp-btn:disabled{opacity:.45;cursor:default}
 .dshp-quick{position:relative;display:flex;align-items:center;justify-content:center}
 .dshp-quickBtn{display:flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--dsw-alias-label-primary);cursor:pointer;transition:background-color .15s ease}
@@ -2548,12 +2563,14 @@ window.__ModuleLoader__.load({
                   key: provider.id,
                   className: 'dshp-provRow',
                   'data-custom': isOverridden ? 'true' : undefined,
+                  'data-manual': provider.active ? undefined : 'true',
                 },
                   h('div', { className: 'dshp-provHead' },
                     h('div', { className: 'dshp-provInfo' },
                       h('div', { className: 'dshp-provTitleLine' },
                         h('span', { className: 'dshp-provName' }, provider.name),
-                        showId && h('span', { className: 'dshp-provId' }, provider.id)),
+                        showId && h('span', { className: 'dshp-provId' }, provider.id),
+                        !provider.active && h('span', { className: 'dshp-provTag' }, t('providerManualTag'))),
                       rowStatus && h('div', { className: 'dshp-provMeta' },
                         h('span', { className: 'dshp-dot', 'data-state': provDotState }),
                         h('span', null, rowStatus))),
