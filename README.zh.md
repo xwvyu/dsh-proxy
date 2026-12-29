@@ -2,11 +2,19 @@
 
 [English](README.md) | 中文
 
-DeepSeek Harness 进程内出站请求的运行时开关式代理插件。三档路由：**直连**、**跟随系统**、**手动代理**，保存即生效，无需重启。
+DeepSeek Harness 进程内出站请求的运行时开关式代理插件，支持**全局代理**与**按模型供应商单独覆盖**（HTTP(S) 与 SOCKS5），保存即生效，无需重启。
 
 ![网络代理设置](assets/screenshot-settings-zh.png)
 
-可在 **设置 → 通用设置 → 网络代理** 中配置，也可点击侧栏底部的地球按钮一键切换模式。界面与 profile 的 `cordis.patch.yml` 中 `dsh-proxy` 行的 `config` 读写同一份配置源。
+可在 **设置 → 通用设置 → 网络代理** 中配置，也可点击侧栏底部的地球按钮一键切换全局模式。界面与 profile 的 `cordis.patch.yml` 中 `dsh-proxy` 行的 `config` 读写同一份配置源。
+
+## 特性
+
+- **全局代理**：三档路由 **直连 / 跟随系统 / 手动代理**（支持 HTTP(S)、SOCKS5 及裸 `host:port` 自动补全 `http://`）；「跟随系统」自动每 30 秒感知系统代理开关/端口变更，点「刷新」也可立即重新探测；自定义 `noProxy` 直连规则在手动和跟随系统模式下均生效（后者与系统绕过列表合并），并支持本地回环绕过与子进程环境变量导出。
+- **按模型供应商覆盖**：在任意模型供应商行开启 **「单独配置」** 开关，即可为其选择与全局一致的三档路由 **直连（绕过全局代理）/ 跟随系统 / 手动代理**（优先级：供应商 > 全局），作用于对话请求与模型列表拉取。
+- **一键测试连接**：支持测试全局路由或任意单个模型供应商的连通性，返回 HTTP 状态、延迟毫秒数与明确错误原因（连接被拒绝、超时、DNS 失败、407 鉴权等）。
+- **重启提示**：当磁盘插件版本与运行中的 Host 版本不一致（或前后端版本不一致）时，侧栏地球图标小圆点会变为橙黄色，并在快捷菜单与设置卡片顶部给出轻量重启提示。
+- **热生效**：所有配置均为 Cordis volatile 字段，保存即对下一次请求生效，无需重启 DSH。
 
 ## 安装
 
@@ -16,40 +24,57 @@ DeepSeek Harness 进程内出站请求的运行时开关式代理插件。三档
 install_bundle target="@xwvyu/dsh-proxy" registry="https://registry.npmjs.org"
 ```
 
-国内默认的 npm 镜像通常已同步本包，省略 `registry` 也能安装；镜像尚未同步时再显式指定上面的 registry。
-
 安装要求与步骤：
 
 1. **DSH ≥ 0.2.2-rc.5**（见 `engines.dsh`）。低于该版本会被引擎兼容性检查拒绝安装。
-2. 安装后**重启 DSH**，Host 半与浏览器半才会加载。不重启时插件行可能显示 active，但左下角按钮和设置里的代理分组不出现。
-3. 安装后默认是 `direct`（直连），到 **设置 → 通用设置 → 网络代理** 选「跟随系统」或填手动地址；也可以直接改 profile 的 `cordis.patch.yml` 里 `- id: dsh-proxy` 那条的 `config`。
+2. 安装后**重启 DSH**，Host 半与浏览器半才会加载。
+3. 安装后默认是 `direct`（直连），到 **设置 → 通用设置 → 网络代理** 配置全局或按供应商覆盖；也可以直接改 profile 的 `cordis.patch.yml` 里 `- id: dsh-proxy` 那条的 `config`。
 
-## 三档模式
+## 模式说明
 
 | 模式 | 行为 |
 | --- | --- |
-| `direct` | 不安装 dispatcher，恢复 Harness 原来的默认路由。 |
+| `direct` | 全局：恢复 Harness 默认路由。按供应商：强制该供应商直连，绕过全局代理。 |
 | `system` | 跟随系统代理：Windows 读注册表 `Internet Settings`（`ProxyEnable`/`ProxyServer`/`ProxyOverride`），macOS 读 `scutil --proxy`，两者都先看 `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`/`NO_PROXY` 环境变量。PAC 脚本无法执行为路由，会明确报告“无法跟随”。 |
 | `manual` | 使用 `proxy` 指定的地址：`http://host:port`、`https://host:port` 或 `socks5://[user:pass@]host:port`（`socks5h`、`socks` 视为 `socks5`）。 |
+| `inherit` *（仅供应商级）* | 跟随全局代理设置。 |
 
 ## 配置字段
 
 | 键 | 默认 | 说明 |
 | --- | --- | --- |
-| `mode` | `direct` | `direct` / `system` / `manual`。 |
-| `proxy` | 空 | 手动模式下的代理地址；支持 `http(s)://` 与 `socks5://`，可带 userinfo。 |
-| `noProxy` | `[]` | 直连规则，curl 风格：`host`、`.suffix`、`host:port`、`127.*`、`*.corp`、`*`、`<local>`（无点主机名）。 |
-| `exportEnv` | `true` | 同时把 `HTTP(S)_PROXY`/`NO_PROXY` 导出给之后启动的子进程（shell/curl/git、MCP stdio 服务等）。手写 `NO_PROXY` 等变量的值不会被覆盖。 |
+| `mode` | `direct` | 全局模式：`direct` / `system` / `manual`。 |
+| `proxy` | 空 | 全局手动代理地址；支持 `http(s)://`、`socks5://` 或裸 `host:port`（自动补 `http://`），可带 userinfo。 |
+| `noProxy` | `[]` | 自定义直连规则（curl 风格：`host`、`.suffix`、`host:port`、`127.*`、`*.corp`、`*`、`<local>`）；手动模式直接生效，跟随系统模式下与系统绕过规则自动合并。 |
+| `exportEnv` | `true` | 将全局代理作为 `HTTP(S)_PROXY`/`NO_PROXY` 导出给之后启动的子进程（shell/curl/git、MCP stdio 服务等）。手写 `NO_PROXY` 等变量不会被覆盖。 |
 | `bypassLoopback` | `true` | `localhost`、`127.0.0.0/8`、`::1`、`0.0.0.0` 始终直连。关闭后回环流量也走代理。 |
+| `providers` | `{}` | 按模型供应商 ID 覆盖的配置字典（`{ [providerId]: { mode, proxy } }`），优先级高于全局设置。 |
+
+`cordis.patch.yml` 示例：
+
+```yaml
+- id: dsh-proxy
+  name: "@xwvyu/dsh-proxy"
+  config:
+    mode: direct
+    providers:
+      anthropic:
+        mode: manual
+        proxy: socks5://127.0.0.1:1080
+      openai:
+        mode: system
+      deepseek-official:
+        mode: direct
+```
 
 字段都是 volatile 的：改 profile 的 `cordis.patch.yml` 或在设置里保存，都会在运行中重新应用，不会重载插件。
 
 ## 机制与限制
 
-- 通过 `undici` 的全局 dispatcher 接管进程内 `fetch`：Harness、模型提供商、web 工具的出站请求都会跟随；不需要重启，也不需要改启动参数。
-- 只影响**本进程**。已有代理连接不会被强制中断：被替换的 dispatcher 会先优雅关闭，30 秒后强制回收。
-- 子进程只在 `exportEnv` 打开时跟随；导出发生在启动时，之后改变系统代理不会回溯到已运行的进程。
-- 状态行显示 Host 最近一次应用的路由（来源、代码、脱敏端点、`NO_PROXY` 条数、回环绕过），它是只读快照，不是连通性检测——`noProxy` 和回环规则仍可能逐请求绕过。
+- 通过基于 `AsyncLocalStorage` 的 `undici` 全局路由 dispatcher 接管进程内 `fetch`：在 `llm/stream` 瀑布流与 `llm.discoverModels` 上下文内优先命中对应供应商的独立路由，其余请求走全局路由，无需 monkey-patch `globalThis.fetch`，并发调用不同供应商互不干扰。
+- 只影响**本进程**。已有连接不会被强制中断：被替换的全局 dispatcher 会优雅关闭（30 秒后回收），被替换的供应商 dispatcher 保留最多 10 分钟以等待流式响应完成。
+- 子进程仅在 `exportEnv` 打开时继承全局代理环境变量（按供应商覆盖只作用于该供应商的模型请求）。
+- 状态行显示 Host 最近应用的路由快照（脱敏端点、来源、状态码及各供应商覆盖状态），不是实时连通性检测。
 - 关闭或卸载本插件会恢复原来的 dispatcher 与代理环境变量。
 
 ## 许可

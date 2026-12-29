@@ -3,33 +3,39 @@
 //
 // The Host row's Config is the single source of truth. This module reads and
 // writes it through ctx.configForms (the settings domain's shared form) and
-// reads the Host's applied-route snapshot from /api/dsh-proxy/status. It draws
-// its own controls on host theme tokens instead of loading a UI package, so a
-// renamed primitive cannot blank the settings row.
+// reads the Host's applied-route snapshot (plus discovered LLM providers) from
+// /api/dsh-proxy/status. It draws its own controls on host theme tokens instead
+// of loading a UI package, so a renamed primitive cannot blank the settings row.
 window.__ModuleLoader__.load({
   id: '@xwvyu/dsh-proxy',
   factory(require) {
     const React = require('react')
     const h = React.createElement
     const NS = 'dsh-proxy'
+    const CLIENT_VERSION = '0.2.0'
     const STATUS_PATH = 'api/dsh-proxy/status'
+    const TEST_PATH = 'api/dsh-proxy/test'
     const MODES = ['direct', 'system', 'manual']
+    const PROVIDER_MODES = ['inherit', 'direct', 'system', 'manual']
+    const STATUS_POLL_MS = 60_000
+    const BARE_HOST_PORT = /^(?:[^\s@/:]+(?::[^\s@/]*)?@)?(?:\[[^\]]+\]|[^\s/:]+):\d{1,5}\/?$/
 
     const COPY = {
       zh: {
         title: '网络代理',
-        modeLabel: '代理模式',
+        modeLabel: '全局代理',
         description: '控制 Harness 进程内出站请求的走向；子进程是否跟随由“导出环境变量”决定。本地回环默认直连。保存即生效，无需重启。',
         direct: '直连',
         system: '跟随系统',
         manual: '手动代理',
         proxy: '代理地址',
         bypass: '直连地址（每行一个）',
+        bypassSystem: '额外直连地址（每行一个，与系统绕过规则合并）',
         exportEnv: '让之后启动的子进程也使用代理',
         bypassLoopback: '本地回环始终直连',
-        placeholder: 'http://127.0.0.1:7890 或 socks5://127.0.0.1:1080',
+        placeholder: '127.0.0.1:7890、http://... 或 socks5://127.0.0.1:1080',
         bypassPlaceholder: 'corp.example\n.internal.example\n127.*',
-        invalid: '请输入有效的 HTTP(S) 或 SOCKS5 代理地址',
+        invalid: '请输入有效的代理地址（如 127.0.0.1:7890、http://... 或 socks5://...）',
         manualMissing: '手动代理还没有有效地址，请先在设置中填写',
         saveFailed: '保存失败；配置可能已在别处修改，请重试',
         readOnly: '当前设置只读',
@@ -37,15 +43,44 @@ window.__ModuleLoader__.load({
         statusTitle: 'Host 最近应用的路由',
         statusUnavailable: '状态不可用（Host 版本较旧或连接已断开）',
         refresh: '刷新',
+        testConnection: '测试连接',
+        testShort: '测试',
+        testing: '测试中…',
+        testOk: '连接正常',
+        testFailed: '连接失败',
+        testVia: '经',
+        testBypassed: '直连（绕过）',
+        test_proxy_auth: '代理需要鉴权 (407)',
+        test_refused: '连接被拒绝（代理端口未启动？）',
+        test_timeout: '连接超时',
+        test_dns: '域名解析失败',
+        test_http_error: 'HTTP 响应异常',
+        test_network_error: '网络错误',
         noBypass: '无',
         quickLabel: '网络代理',
-        quickHint: '编辑地址与直连规则：设置 → 通用 → 网络代理',
+        quickOverrides: '个供应商覆盖',
+        quickHint: '编辑地址、直连规则与按供应商覆盖：设置 → 通用设置 → 网络代理',
+        providersTitle: '按模型供应商覆盖',
+        providersHint: '默认与上方「全局代理」保持一致；开启「单独配置」后可为该供应商选择与全局相同的三档路由。',
+        providersEmpty: '未检测到已启用的模型供应商，可在下方手动输入供应商 ID 添加。',
+        providerInherit: '同全局',
+        providerOverrideToggle: '单独配置',
+        providerPlaceholder: '添加供应商 ID（如 anthropic、openai）',
+        providerAdd: '添加',
+        providerRemove: '移除',
+        providerAppliedDirect: '强制直连（绕过全局代理）',
+        providerFallback: '未生效，已回退全局',
+        restartRequired: '插件已更新，请重启 DSH 生效',
+        restartVersions: '插件已更新（{from} → {to}），请重启 DSH 生效',
+        restartOldHost: '插件后端仍为旧版本，请重启 DSH 加载 {to}',
         source_manual: '手动配置',
+        source_provider: '供应商覆盖',
         source_environment: '环境变量',
         source_windows: 'Windows 系统代理',
         source_macos: 'macOS 系统代理',
         source_none: '无来源',
-        code_direct: '直连，未安装 dispatcher',
+        code_direct: '未启用全局代理',
+        directSummary: '直连（未启用全局代理）',
         code_applied: '已应用',
         code_system_unavailable: '没有可用的系统代理',
         code_system_pac_only: '系统代理是 PAC 脚本，无法跟随',
@@ -57,18 +92,19 @@ window.__ModuleLoader__.load({
       },
       en: {
         title: 'Network proxy',
-        modeLabel: 'Proxy mode',
+        modeLabel: 'Global proxy',
         description: 'Routes outbound requests made inside the Harness process; child processes follow only when environment export is on. Loopback stays direct. Saves apply without a restart.',
         direct: 'Direct',
         system: 'Follow system',
         manual: 'Manual proxy',
         proxy: 'Proxy URL',
         bypass: 'Bypass hosts (one per line)',
+        bypassSystem: 'Extra bypass hosts (one per line, merged with system bypass list)',
         exportEnv: 'Also use the proxy for processes started later',
         bypassLoopback: 'Always keep loopback direct',
-        placeholder: 'http://127.0.0.1:7890 or socks5://127.0.0.1:1080',
+        placeholder: '127.0.0.1:7890, http://... or socks5://127.0.0.1:1080',
         bypassPlaceholder: 'corp.example\n.internal.example\n127.*',
-        invalid: 'Enter a valid HTTP(S) or SOCKS5 proxy URL',
+        invalid: 'Enter a valid proxy URL (e.g. 127.0.0.1:7890, http://... or socks5://...)',
         manualMissing: 'Manual mode has no valid URL yet; set one first',
         saveFailed: 'Save failed; the settings may have changed elsewhere. Try again',
         readOnly: 'These settings are read-only',
@@ -76,15 +112,44 @@ window.__ModuleLoader__.load({
         statusTitle: 'Last route applied by the Host',
         statusUnavailable: 'Status unavailable (older Host or disconnected)',
         refresh: 'Refresh',
+        testConnection: 'Test connection',
+        testShort: 'Test',
+        testing: 'Testing…',
+        testOk: 'Reachable',
+        testFailed: 'Failed',
+        testVia: 'via',
+        testBypassed: 'Direct (bypass)',
+        test_proxy_auth: 'Proxy authentication required (407)',
+        test_refused: 'Connection refused (proxy port not running?)',
+        test_timeout: 'Connection timed out',
+        test_dns: 'DNS lookup failed',
+        test_http_error: 'Unexpected HTTP status',
+        test_network_error: 'Network error',
         noBypass: 'none',
         quickLabel: 'Network proxy',
-        quickHint: 'Edit the URL and bypass rules: Settings → General → Network proxy',
+        quickOverrides: 'provider override(s)',
+        quickHint: 'Edit URL, bypass rules, and per-provider overrides: Settings → General → Network proxy',
+        providersTitle: 'Per-provider overrides',
+        providersHint: 'Follows Global proxy above by default. Turn on Custom to pick one of the same three routing modes for that provider.',
+        providersEmpty: 'No active model providers detected. Enter a provider ID below to add one.',
+        providerInherit: 'Global',
+        providerOverrideToggle: 'Custom',
+        providerPlaceholder: 'Add provider ID (e.g. anthropic, openai)',
+        providerAdd: 'Add',
+        providerRemove: 'Remove',
+        providerAppliedDirect: 'Forced direct (bypasses global proxy)',
+        providerFallback: 'inactive, falling back to global',
+        restartRequired: 'Plugin updated. Restart DSH to apply',
+        restartVersions: 'Plugin updated ({from} → {to}). Restart DSH to apply',
+        restartOldHost: 'Host is running an older version. Restart DSH to load {to}',
         source_manual: 'manual config',
+        source_provider: 'provider override',
         source_environment: 'environment variables',
         source_windows: 'Windows system proxy',
         source_macos: 'macOS system proxy',
         source_none: 'no source',
-        code_direct: 'direct, no dispatcher installed',
+        code_direct: 'no global proxy',
+        directSummary: 'Direct (no global proxy)',
         code_applied: 'applied',
         code_system_unavailable: 'no usable system proxy',
         code_system_pac_only: 'system proxy is a PAC script',
@@ -108,19 +173,56 @@ window.__ModuleLoader__.load({
 .dshp-segBtn:hover:not(:disabled):not([data-active="true"]){color:var(--dsw-alias-label-primary)}
 .dshp-segBtn[data-active="true"]{background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary)}
 .dshp-segBtn:disabled{cursor:default;opacity:.6}
-.dshp-segBtn:focus-visible,.dshp-input:focus-visible,.dshp-textarea:focus-visible,.dshp-linkBtn:focus-visible,.dshp-quickBtn:focus-visible,.dshp-menuItem:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
+.dshp-segSm .dshp-segBtn{font-size:12px;line-height:18px;padding:3px 9px}
+.dshp-segBtn:focus-visible,.dshp-input:focus-visible,.dshp-textarea:focus-visible,.dshp-linkBtn:focus-visible,.dshp-quickBtn:focus-visible,.dshp-menuItem:focus-visible,.dshp-btn:focus-visible,.dshp-iconBtn:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
 .dshp-form{display:flex;flex-direction:column;gap:10px}
 .dshp-field{display:flex;flex-direction:column;gap:5px}
 .dshp-fieldLabel{color:var(--dsw-alias-label-secondary);font-size:12px}
 .dshp-input,.dshp-textarea{box-sizing:border-box;width:100%;padding:8px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px}
+.dshp-inputSm{padding:6px 8px;font-size:12px}
 .dshp-textarea{min-height:56px;resize:vertical}
 .dshp-check{display:inline-flex;align-items:center;gap:6px;color:var(--dsw-alias-label-secondary);font-size:12px;cursor:pointer}
+.dshp-checks{display:flex;flex-wrap:wrap;gap:8px 20px}
 .dshp-check:has(input:disabled){cursor:default;opacity:.6}
-.dshp-status{display:flex;align-items:baseline;gap:8px;font-size:12px;color:var(--dsw-alias-label-secondary)}
-.dshp-statusText{flex:1;min-width:0}
-.dshp-linkBtn{border:0;background:transparent;color:var(--dsw-alias-brand-primary);font:inherit;font-size:12px;padding:0;cursor:pointer}
+.dshp-status{display:flex;align-items:baseline;gap:10px;font-size:12px;color:var(--dsw-alias-label-secondary);flex-wrap:wrap}
+.dshp-statusText{flex:1;min-width:180px}
+.dshp-statusActions{display:inline-flex;align-items:center;gap:10px;flex:none}
+.dshp-linkBtn{border:0;background:transparent;color:var(--dsw-alias-brand-primary);font:inherit;font-size:12px;padding:0;cursor:pointer;white-space:nowrap}
 .dshp-linkBtn:disabled{opacity:.6;cursor:default}
+.dshp-testRes{font-size:12px;line-height:18px}
+.dshp-testOk{color:var(--dsw-alias-state-success-primary)}
+.dshp-testErr{color:var(--dsw-alias-state-error-primary)}
 .dshp-error{color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:18px}
+.dshp-divider{height:0;border-top:.5px solid var(--dsw-alias-border-l2);margin:4px 0}
+.dshp-section{display:flex;flex-direction:column;gap:10px}
+.dshp-provList{display:flex;flex-direction:column;gap:8px}
+.dshp-provRow{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:10px;border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1,transparent)}
+.dshp-provHead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.dshp-provInfo{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.dshp-provTitleLine{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.dshp-provName{font-size:13px;font-weight:500;line-height:18px;color:var(--dsw-alias-label-primary)}
+.dshp-provId{font-size:11px;line-height:16px;padding:0 5px;border-radius:4px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.dshp-provMeta{font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary)}
+.dshp-provControls{display:flex;align-items:center;gap:10px;flex:none}
+.dshp-provOverrideBody{display:flex;flex-direction:column;gap:8px;padding-top:8px;border-top:.5px solid var(--dsw-alias-border-l2)}
+.dshp-switchWrap{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;padding:0;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:18px;cursor:pointer;white-space:nowrap}
+.dshp-switchWrap[aria-checked="true"]{color:var(--dsw-alias-label-primary)}
+.dshp-switchWrap:disabled{cursor:default;opacity:.6}
+.dshp-switchTrack{position:relative;display:inline-block;width:28px;height:16px;border-radius:999px;background:var(--dsw-alias-border-l2);transition:background-color .15s ease;flex:none}
+.dshp-switchWrap[aria-checked="true"] .dshp-switchTrack{background:var(--dsw-alias-brand-primary)}
+.dshp-switchThumb{position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgb(0 0 0 / 20%);transition:transform .15s ease}
+.dshp-switchWrap[aria-checked="true"] .dshp-switchThumb{transform:translateX(12px)}
+.dshp-switchWrap:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px;border-radius:6px}
+.dshp-restartBanner{display:flex;align-items:center;gap:6px;padding:7px 10px;border-radius:8px;background:color-mix(in srgb,var(--dsw-alias-state-warning-primary,#d97706) 12%,transparent);border:1px solid color-mix(in srgb,var(--dsw-alias-state-warning-primary,#d97706) 35%,transparent);color:var(--dsw-alias-state-warning-primary,#b45309);font-size:12px;line-height:17px}
+.dshp-menuRestart{margin:2px 2px 6px;padding:6px 8px;border-radius:6px;background:color-mix(in srgb,var(--dsw-alias-state-warning-primary,#d97706) 12%,transparent);border:1px solid color-mix(in srgb,var(--dsw-alias-state-warning-primary,#d97706) 35%,transparent);color:var(--dsw-alias-state-warning-primary,#b45309);font-size:12px;line-height:16px}
+.dshp-iconBtn{border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:14px;line-height:1;width:24px;height:24px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.dshp-iconBtn:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
+.dshp-iconBtn:disabled{opacity:.5;cursor:default}
+.dshp-addRow{display:flex;align-items:center;gap:8px}
+.dshp-addRow .dshp-input{flex:1;min-width:0}
+.dshp-btn{flex:none;padding:6px 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:18px;cursor:pointer;white-space:nowrap}
+.dshp-btn:hover:not(:disabled){background:var(--dsw-alias-bg-overlay)}
+.dshp-btn:disabled{opacity:.5;cursor:default}
 .dshp-quick{position:relative;display:flex;align-items:center;justify-content:center}
 .dshp-quickBtn{display:flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--dsw-alias-label-primary);cursor:pointer}
 .dshp-quickBtn:hover:not(:disabled),.dshp-quickBtn[aria-expanded="true"]{background:var(--dsw-alias-bg-layer-2)}
@@ -128,6 +230,7 @@ window.__ModuleLoader__.load({
 .dshp-quickIcon{position:relative;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px}
 .dshp-quickDot{position:absolute;right:-1px;bottom:-1px;width:6px;height:6px;border-radius:50%;border:1.5px solid var(--dsw-specific-sidebar-fill);background:var(--dsw-alias-state-idle-primary)}
 .dshp-quick[data-mode="manual"] .dshp-quickDot,.dshp-quick[data-mode="system"] .dshp-quickDot{background:var(--dsw-alias-state-success-primary)}
+.dshp-quick[data-restart="true"] .dshp-quickDot{background:var(--dsw-alias-state-warning-primary,#d97706)}
 .dshp-quickError{position:absolute;bottom:44px;left:0;z-index:60;width:max-content;max-width:220px;padding:4px 8px;border-radius:6px;background:var(--dsw-alias-bg-overlay);border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:18px;cursor:pointer}
 .dshp-menu{position:fixed;z-index:70;min-width:188px;padding:6px;border-radius:10px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-overlay);box-shadow:0 8px 24px rgb(0 0 0 / 18%)}
 .dshp-menuTitle{padding:4px 8px 6px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:16px}
@@ -136,6 +239,23 @@ window.__ModuleLoader__.load({
 .dshp-menuItem[data-active="true"]{color:var(--dsw-alias-brand-primary)}
 .dshp-menuCheck{width:12px;flex:none}
 `
+
+    /** Normalize a raw providers dict from config snapshot. */
+    function readProviders(raw) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+      const out = {}
+      for (const [rawId, entry] of Object.entries(raw)) {
+        const id = String(rawId ?? '').trim()
+        if (!id || !entry || typeof entry !== 'object') continue
+        const mode = PROVIDER_MODES.includes(entry.mode) ? entry.mode : 'inherit'
+        if (mode === 'inherit') continue
+        out[id] = {
+          mode,
+          proxy: typeof entry.proxy === 'string' ? entry.proxy : '',
+        }
+      }
+      return out
+    }
 
     /** Read a resolved value defensively: the Host may still be composing it. */
     function fromSnapshot(snapshot) {
@@ -150,10 +270,22 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /** Auto-prefix bare `host:port` with `http://` and trim whitespace. */
+    function normalizeClientProxy(value) {
+      const text = String(value ?? '').trim()
+      if (!text) return ''
+      if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(text) && BARE_HOST_PORT.test(text)) {
+        return `http://${text}`
+      }
+      return text
+    }
+
     /** Whether a string is a proxy URL this plugin can install. */
     function proxyValid(value) {
       try {
-        const url = new URL(String(value).trim())
+        const normalized = normalizeClientProxy(value)
+        if (!normalized) return false
+        const url = new URL(normalized)
         return ['http:', 'https:', 'socks5:', 'socks5h:', 'socks:'].includes(url.protocol) && Boolean(url.hostname)
       } catch {
         return false
@@ -190,15 +322,16 @@ window.__ModuleLoader__.load({
       return React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
     }
 
-    /** The applied-route snapshot, fetched on mount and after each save. */
-    function useRouteStatus(revision) {
+    /** The applied-route snapshot, fetched on mount, revision change, and optional interval. */
+    function useRouteStatus(revision, pollMs = 0) {
       const [state, setState] = React.useState({ status: null, loading: true })
       const generation = React.useRef(0)
-      const refresh = React.useCallback(async () => {
+      const refresh = React.useCallback(async (forceRedetect = false) => {
         const id = ++generation.current
         setState((before) => ({ ...before, loading: true }))
         try {
           const url = new URL(STATUS_PATH, document.baseURI)
+          if (forceRedetect) url.searchParams.set('refresh', '1')
           const response = await fetch(url, {
             credentials: 'same-origin',
             cache: 'no-store',
@@ -211,10 +344,68 @@ window.__ModuleLoader__.load({
         }
       }, [])
       React.useEffect(() => {
-        void refresh()
+        void refresh(false)
         return () => { generation.current += 1 }
       }, [refresh, revision])
+      React.useEffect(() => {
+        if (!pollMs || pollMs <= 0) return undefined
+        const timer = window.setInterval(() => {
+          if (document.visibilityState === 'hidden') return
+          void refresh(false)
+        }, pollMs)
+        return () => { window.clearInterval(timer) }
+      }, [refresh, pollMs])
       return { ...state, refresh }
+    }
+
+    /** Detect whether disk or Host plugin version differs from this running client. */
+    function getRestartMessage(t, status) {
+      if (!status) return ''
+      const hostVersion = typeof status.version === 'string' && status.version ? status.version : ''
+      const diskVersion = typeof status.diskVersion === 'string' && status.diskVersion ? status.diskVersion : ''
+      if (status.restartRequired || (hostVersion && diskVersion && diskVersion !== hostVersion)) {
+        const from = hostVersion || '?'
+        const to = diskVersion || CLIENT_VERSION
+        return t('restartVersions').replace('{from}', from).replace('{to}', to)
+      }
+      if (!hostVersion) {
+        return t('restartOldHost').replace('{to}', CLIENT_VERSION)
+      }
+      if (hostVersion !== CLIENT_VERSION) {
+        return t('restartVersions').replace('{from}', hostVersion).replace('{to}', CLIENT_VERSION)
+      }
+      return ''
+    }
+
+    /** Extract host from a probe URL for concise display. */
+    function displayHost(url) {
+      try {
+        return new URL(url).host
+      } catch {
+        return String(url ?? '')
+      }
+    }
+
+    /** Format a connectivity probe result into a single concise line. */
+    function formatTestResult(t, res) {
+      if (!res) return ''
+      const ms = typeof res.latencyMs === 'number' ? `${res.latencyMs} ms` : ''
+      const host = res.target ? displayHost(res.target) : ''
+      const via = res.route === 'direct' || !res.endpoint
+        ? (res.bypassed ? t('testBypassed') : t('direct'))
+        : `${t('testVia')} ${displayEndpoint(res.endpoint)}`
+      const pathText = host ? `${via} → ${host}` : via
+      if (res.ok) {
+        const parts = [`✓ ${t('testOk')}`, pathText]
+        if (res.status) parts.push(`HTTP ${res.status}`)
+        if (ms) parts.push(ms)
+        return parts.join(' · ')
+      }
+      const reason = label(t, 'test', res.code) || res.error || t('testFailed')
+      const parts = [`✕ ${reason}`, pathText]
+      if (res.code === 'network-error' && res.error) parts.push(res.error)
+      if (ms) parts.push(ms)
+      return parts.join(' · ')
     }
 
     function GlobeIcon({ size = 18 }) {
@@ -231,27 +422,114 @@ window.__ModuleLoader__.load({
     /** One line of the applied route, e.g. "Follow system · Windows system proxy · applied". */
     function routeSummary(t, status) {
       if (!status) return t('statusUnavailable')
-      const parts = [t(status.mode) || status.mode, label(t, 'source', status.source), label(t, 'code', status.code)]
+      if (status.mode === 'direct' && status.code === 'direct') {
+        return t('directSummary')
+      }
+      const parts = [t(status.mode) || status.mode]
+      if (status.source && status.source !== 'none') parts.push(label(t, 'source', status.source))
+      parts.push(label(t, 'code', status.code))
       if (status.route !== 'direct') {
-        parts.push(`HTTP → ${displayEndpoint(status.httpEndpoint) || '—'}`)
+        parts.push(`${status.route === 'socks5' ? 'SOCKS5' : 'HTTP'} → ${displayEndpoint(status.httpEndpoint) || '—'}`)
         parts.push(`NO_PROXY ${status.noProxyCount}${status.bypassLoopback ? '' : ' (loopback off)'}`)
       }
       return parts.filter(Boolean).join(' · ')
     }
 
-    /** General settings group/row: mode switch plus the manual routing fields. */
+    /** One-line applied route summary for a single provider override. */
+    function providerStatusSummary(t, entryStatus) {
+      if (!entryStatus) return ''
+      if (entryStatus.code === 'direct') return t('providerAppliedDirect')
+      if (entryStatus.code === 'applied') {
+        const parts = []
+        if (entryStatus.mode === 'system') parts.push(label(t, 'source', entryStatus.source))
+        if (entryStatus.endpoint) parts.push(`${entryStatus.route === 'socks5' ? 'SOCKS5' : 'HTTP'} → ${displayEndpoint(entryStatus.endpoint)}`)
+        return parts.filter(Boolean).join(' · ')
+      }
+      return `${label(t, 'code', entryStatus.code)} · ${t('providerFallback')}`
+    }
+
+    /** General settings group/row: global mode switch + per-provider overrides. */
     function ProxyRow({ scope, t, asGroup = false }) {
       const snapshot = useConfig(scope)
       const [draft, setDraft] = React.useState(() => fromSnapshot(snapshot))
       const [dirty, setDirty] = React.useState(false)
+      const [provDrafts, setProvDrafts] = React.useState(() => readProviders(snapshot?.value?.providers))
+      const [dirtyProvs, setDirtyProvs] = React.useState(() => new Set())
+      const [expandedProvs, setExpandedProvs] = React.useState(() => new Set())
+      const [provErrors, setProvErrors] = React.useState(() => ({}))
+      const [extraProvIds, setExtraProvIds] = React.useState(() => [])
+      const [newProvId, setNewProvId] = React.useState('')
       const [saving, setSaving] = React.useState(false)
       const [error, setError] = React.useState('')
-      const route = useRouteStatus(snapshot.revision)
+      const [globalTesting, setGlobalTesting] = React.useState(false)
+      const [globalTestResult, setGlobalTestResult] = React.useState(null)
+      const [provTesting, setProvTesting] = React.useState(() => ({}))
+      const [provTestResults, setProvTestResults] = React.useState(() => ({}))
+      const route = useRouteStatus(snapshot.revision, STATUS_POLL_MS)
+
+      const runProbe = async (providerId) => {
+        const isProvider = Boolean(providerId)
+        if (isProvider) {
+          if (provTesting[providerId]) return
+          setProvTesting((before) => ({ ...before, [providerId]: true }))
+        } else {
+          if (globalTesting) return
+          setGlobalTesting(true)
+        }
+        try {
+          const url = new URL(TEST_PATH, document.baseURI)
+          const response = await fetch(url, {
+            method: 'POST',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(isProvider ? { provider: providerId } : {}),
+            signal: AbortSignal.timeout(12000),
+          })
+          const result = response.ok
+            ? await response.json()
+            : { ok: false, code: 'http-error', status: response.status, error: `HTTP ${response.status}` }
+          if (isProvider) {
+            setProvTestResults((before) => ({ ...before, [providerId]: result }))
+          } else {
+            setGlobalTestResult(result)
+          }
+        } catch {
+          const fallback = { ok: false, code: 'network-error', error: t('statusUnavailable') }
+          if (isProvider) {
+            setProvTestResults((before) => ({ ...before, [providerId]: fallback }))
+          } else {
+            setGlobalTestResult(fallback)
+          }
+        } finally {
+          if (isProvider) {
+            setProvTesting((before) => {
+              const copy = { ...before }
+              delete copy[providerId]
+              return copy
+            })
+          } else {
+            setGlobalTesting(false)
+          }
+        }
+      }
 
       React.useEffect(() => {
         if (dirty || snapshot.status !== 'ready') return
         setDraft(fromSnapshot(snapshot))
       }, [snapshot, dirty])
+
+      React.useEffect(() => {
+        if (snapshot.status !== 'ready') return
+        const persisted = readProviders(snapshot?.value?.providers)
+        setProvDrafts((before) => {
+          const next = { ...persisted }
+          for (const id of dirtyProvs) {
+            if (before[id]) next[id] = before[id]
+          }
+          return next
+        })
+      }, [snapshot, dirtyProvs])
 
       const ready = snapshot.status === 'ready'
       const writable = ready && snapshot.writable
@@ -261,8 +539,9 @@ window.__ModuleLoader__.load({
         setSaving(true)
         setError('')
         try {
+          const latest = scope.getSnapshot()
           const ops = Object.entries(patch).map(([key, value]) => ({ op: 'set', path: [key], value }))
-          const accepted = await scope.mutate(ops, snapshot.revision)
+          const accepted = await scope.mutate(ops, latest.revision)
           if (!accepted) {
             setDraft(fromSnapshot(scope.getSnapshot()))
             setDirty(false)
@@ -271,7 +550,59 @@ window.__ModuleLoader__.load({
           }
           setDraft(fromSnapshot(scope.getSnapshot()))
           setDirty(false)
-          void route.refresh()
+          setGlobalTestResult(null)
+          void route.refresh(false)
+          return true
+        } catch {
+          setError(t('saveFailed'))
+          return false
+        } finally {
+          setSaving(false)
+        }
+      }
+
+      const commitProviders = async (providerId, nextEntry) => {
+        if (saving) return false
+        setSaving(true)
+        setError('')
+        try {
+          const latest = scope.getSnapshot()
+          const nextMap = readProviders(latest?.value?.providers)
+          if (!nextEntry || nextEntry.mode === 'inherit') {
+            delete nextMap[providerId]
+          } else {
+            nextMap[providerId] = {
+              mode: nextEntry.mode,
+              proxy: nextEntry.mode === 'manual' ? String(nextEntry.proxy ?? '').trim() : '',
+            }
+          }
+          const accepted = await scope.mutate(
+            [{ op: 'set', path: ['providers'], value: nextMap }],
+            latest.revision,
+          )
+          if (!accepted) {
+            setError(t('saveFailed'))
+            return false
+          }
+          setDirtyProvs((before) => {
+            if (!before.has(providerId)) return before
+            const copy = new Set(before)
+            copy.delete(providerId)
+            return copy
+          })
+          setProvErrors((before) => {
+            if (!before[providerId]) return before
+            const copy = { ...before }
+            delete copy[providerId]
+            return copy
+          })
+          setProvTestResults((before) => {
+            if (!before[providerId]) return before
+            const copy = { ...before }
+            delete copy[providerId]
+            return copy
+          })
+          void route.refresh(false)
           return true
         } catch {
           setError(t('saveFailed'))
@@ -296,11 +627,12 @@ window.__ModuleLoader__.load({
 
       const commitManual = () => {
         if (!dirty || saving) return
-        const url = draft.proxy.trim()
+        const url = normalizeClientProxy(draft.proxy)
         if (!proxyValid(url)) {
           setError(t('invalid'))
           return
         }
+        setDraft((before) => ({ ...before, proxy: url }))
         void commit({
           mode: 'manual',
           proxy: url,
@@ -308,6 +640,168 @@ window.__ModuleLoader__.load({
           exportEnv: draft.exportEnv,
           bypassLoopback: draft.bypassLoopback,
         })
+      }
+
+      const commitNoProxy = () => {
+        if (!dirty || saving) return
+        if (draft.mode === 'manual') {
+          commitManual()
+          return
+        }
+        void commit({ noProxy: splitRules(draft.noProxy) })
+      }
+
+      const toggleFlag = (key, next) => {
+        setDraft((before) => ({ ...before, [key]: next }))
+        if (draft.mode !== 'manual') {
+          void commit({ [key]: next })
+          return
+        }
+        if (proxyValid(draft.proxy)) {
+          const url = normalizeClientProxy(draft.proxy)
+          void commit(dirty ? {
+            mode: 'manual',
+            proxy: url,
+            noProxy: splitRules(draft.noProxy),
+            exportEnv: key === 'exportEnv' ? next : draft.exportEnv,
+            bypassLoopback: key === 'bypassLoopback' ? next : draft.bypassLoopback,
+          } : { [key]: next })
+          return
+        }
+        setDirty(true)
+      }
+
+      const toggleProviderOverride = (id, enabled) => {
+        if (!ready || saving) return
+        if (!enabled) {
+          setExpandedProvs((before) => {
+            if (!before.has(id)) return before
+            const copy = new Set(before)
+            copy.delete(id)
+            return copy
+          })
+          setDirtyProvs((before) => {
+            if (!before.has(id)) return before
+            const copy = new Set(before)
+            copy.delete(id)
+            return copy
+          })
+          setProvErrors((before) => {
+            if (!before[id]) return before
+            const copy = { ...before }
+            delete copy[id]
+            return copy
+          })
+          if (provDrafts[id]) {
+            changeProviderMode(id, 'inherit')
+          }
+          return
+        }
+        if (draft.mode === 'direct') {
+          const existingProxy = provDrafts[id]?.proxy ?? ''
+          setExpandedProvs((before) => {
+            const copy = new Set(before)
+            copy.add(id)
+            return copy
+          })
+          setProvDrafts((before) => ({
+            ...before,
+            [id]: { mode: 'manual', proxy: existingProxy },
+          }))
+          setDirtyProvs((before) => {
+            const copy = new Set(before)
+            copy.add(id)
+            return copy
+          })
+          return
+        }
+        changeProviderMode(id, 'direct')
+      }
+
+      const changeProviderMode = (id, mode) => {
+        if (!ready || saving) return
+        const current = provDrafts[id] ?? { mode: 'inherit', proxy: '' }
+        if (mode === current.mode && (mode !== 'manual' || !dirtyProvs.has(id))) return
+        setProvErrors((before) => {
+          if (!before[id]) return before
+          const copy = { ...before }
+          delete copy[id]
+          return copy
+        })
+        if (mode !== 'inherit') {
+          setExpandedProvs((before) => {
+            if (!before.has(id)) return before
+            const copy = new Set(before)
+            copy.delete(id)
+            return copy
+          })
+        }
+        const nextEntry = { mode, proxy: current.proxy ?? '' }
+        setProvDrafts((before) => {
+          const copy = { ...before }
+          if (mode === 'inherit') delete copy[id]
+          else copy[id] = nextEntry
+          return copy
+        })
+        if (mode === 'manual' && !proxyValid(nextEntry.proxy)) {
+          setDirtyProvs((before) => {
+            const copy = new Set(before)
+            copy.add(id)
+            return copy
+          })
+          return
+        }
+        void commitProviders(id, nextEntry)
+      }
+
+      const commitProviderManual = (id) => {
+        if (saving) return
+        const current = provDrafts[id]
+        if (!current || current.mode !== 'manual') return
+        const url = normalizeClientProxy(current.proxy)
+        if (!proxyValid(url)) {
+          setProvErrors((before) => ({ ...before, [id]: t('invalid') }))
+          return
+        }
+        setProvDrafts((before) => ({ ...before, [id]: { mode: 'manual', proxy: url } }))
+        void commitProviders(id, { mode: 'manual', proxy: url })
+      }
+
+      const addCustomProvider = () => {
+        const id = newProvId.trim()
+        if (!id) return
+        setExtraProvIds((before) => (before.includes(id) ? before : [...before, id]))
+        setNewProvId('')
+      }
+
+      const removeCustomProvider = (id) => {
+        setExtraProvIds((before) => before.filter((item) => item !== id))
+        setExpandedProvs((before) => {
+          if (!before.has(id)) return before
+          const copy = new Set(before)
+          copy.delete(id)
+          return copy
+        })
+        setDirtyProvs((before) => {
+          if (!before.has(id)) return before
+          const copy = new Set(before)
+          copy.delete(id)
+          return copy
+        })
+        setProvErrors((before) => {
+          if (!before[id]) return before
+          const copy = { ...before }
+          delete copy[id]
+          return copy
+        })
+        if (provDrafts[id]) {
+          setProvDrafts((before) => {
+            const copy = { ...before }
+            delete copy[id]
+            return copy
+          })
+          void commitProviders(id, null)
+        }
       }
 
       if (snapshot.status === 'unavailable') return null
@@ -318,9 +812,29 @@ window.__ModuleLoader__.load({
       const checkbox = (checked, disabled, onChange, text) => h('label', { className: 'dshp-check' },
         h('input', { type: 'checkbox', checked, disabled, onChange }), h('span', null, text))
 
+      const available = Array.isArray(route.status?.availableProviders) ? route.status.availableProviders : []
+      const availableById = new Map(available.map((entry) => [entry.id, entry]))
+      const visibleMap = new Map()
+      for (const entry of available) {
+        if (entry.active) visibleMap.set(entry.id, { id: entry.id, name: entry.name || entry.id, active: true })
+      }
+      for (const id of [...Object.keys(provDrafts), ...extraProvIds]) {
+        if (visibleMap.has(id)) continue
+        const info = availableById.get(id)
+        visibleMap.set(id, { id, name: info?.name || id, active: Boolean(info?.active) })
+      }
+      const visibleProviders = [...visibleMap.values()]
+      const suggestions = available.filter((entry) => !visibleMap.has(entry.id))
+      const appliedProviders = route.status?.providers ?? {}
+      const datalistId = 'dshp-provider-suggestions'
+
       const heading = asGroup ? t('modeLabel') : t('title')
+      const restartMessage = getRestartMessage(t, route.status)
 
       return h('div', { className: asGroup ? 'dshp-row' : 'dshp-row dshp-row-legacy' },
+        restartMessage && h('div', { className: 'dshp-restartBanner', role: 'status' },
+          `⚠ ${restartMessage}`),
+
         h('div', { className: 'dshp-head' },
           h('div', { className: 'dshp-text' },
             h('div', { className: 'dshp-title' }, heading),
@@ -336,8 +850,8 @@ window.__ModuleLoader__.load({
               onClick: () => changeMode(mode),
             }, t(mode))))),
 
-        draft.mode === 'manual' && h('div', { className: 'dshp-form' },
-          field(t('proxy'), h('input', {
+        draft.mode !== 'direct' && h('div', { className: 'dshp-form' },
+          draft.mode === 'manual' && field(t('proxy'), h('input', {
             className: 'dshp-input',
             type: 'text',
             value: draft.proxy,
@@ -357,7 +871,7 @@ window.__ModuleLoader__.load({
             },
             onBlur: commitManual,
           })),
-          field(t('bypass'), h('textarea', {
+          field(draft.mode === 'system' ? t('bypassSystem') : t('bypass'), h('textarea', {
             className: 'dshp-textarea',
             rows: 3,
             value: draft.noProxy,
@@ -369,30 +883,173 @@ window.__ModuleLoader__.load({
               setDirty(true)
               setError('')
             },
-            onBlur: commitManual,
+            onBlur: commitNoProxy,
           })),
-          checkbox(draft.exportEnv, !writable || saving, (event) => {
-            const next = event.target.checked
-            setDraft((before) => ({ ...before, exportEnv: next }))
-            setDirty(true)
-            if (proxyValid(draft.proxy)) void commit({ exportEnv: next })
-          }, t('exportEnv')),
-          checkbox(draft.bypassLoopback, !writable || saving, (event) => {
-            const next = event.target.checked
-            setDraft((before) => ({ ...before, bypassLoopback: next }))
-            setDirty(true)
-            if (proxyValid(draft.proxy)) void commit({ bypassLoopback: next })
-          }, t('bypassLoopback'))),
+          h('div', { className: 'dshp-checks' },
+            checkbox(draft.exportEnv, !writable || saving, (event) => {
+              toggleFlag('exportEnv', event.target.checked)
+            }, t('exportEnv')),
+            checkbox(draft.bypassLoopback, !writable || saving, (event) => {
+              toggleFlag('bypassLoopback', event.target.checked)
+            }, t('bypassLoopback')))),
 
         h('div', { className: 'dshp-status' },
           h('span', { className: 'dshp-statusText' },
             `${t('statusTitle')}: ${route.loading ? t('loading') : routeSummary(t, route.status)}`),
-          h('button', {
-            type: 'button',
-            className: 'dshp-linkBtn',
-            disabled: route.loading,
-            onClick: () => void route.refresh(),
-          }, t('refresh'))),
+          h('span', { className: 'dshp-statusActions' },
+            h('button', {
+              type: 'button',
+              className: 'dshp-linkBtn',
+              disabled: globalTesting || saving,
+              onClick: () => void runProbe(''),
+            }, globalTesting ? t('testing') : t('testConnection')),
+            h('button', {
+              type: 'button',
+              className: 'dshp-linkBtn',
+              disabled: route.loading,
+              onClick: () => void route.refresh(true),
+            }, t('refresh')))),
+
+        globalTestResult && h('div', {
+          className: `dshp-testRes ${globalTestResult.ok ? 'dshp-testOk' : 'dshp-testErr'}`,
+          role: 'status',
+        }, formatTestResult(t, globalTestResult)),
+
+        h('div', { className: 'dshp-divider' }),
+
+        h('div', { className: 'dshp-section' },
+          h('div', { className: 'dshp-text' },
+            h('div', { className: 'dshp-title' }, t('providersTitle')),
+            h('div', { className: 'dshp-hint' }, t('providersHint'))),
+
+          visibleProviders.length === 0
+            ? h('div', { className: 'dshp-hint' }, t('providersEmpty'))
+            : h('div', { className: 'dshp-provList' },
+              visibleProviders.map((provider) => {
+                const entry = provDrafts[provider.id] ?? { mode: 'inherit', proxy: '' }
+                const isOverridden = entry.mode !== 'inherit' || expandedProvs.has(provider.id)
+                const activeMode = entry.mode === 'inherit' ? (draft.mode === 'direct' ? 'manual' : 'direct') : entry.mode
+                const rowStatus = isOverridden
+                  ? providerStatusSummary(t, appliedProviders[provider.id])
+                  : `${t('providerInherit')} · ${t(draft.mode)}`
+                const rowError = provErrors[provider.id] || ''
+                const rowTest = provTestResults[provider.id] || null
+                const isRowTesting = Boolean(provTesting[provider.id])
+                const showId = provider.name !== provider.id
+                return h('div', { key: provider.id, className: 'dshp-provRow' },
+                  h('div', { className: 'dshp-provHead' },
+                    h('div', { className: 'dshp-provInfo' },
+                      h('div', { className: 'dshp-provTitleLine' },
+                        h('span', { className: 'dshp-provName' }, provider.name),
+                        showId && h('span', { className: 'dshp-provId' }, provider.id)),
+                      rowStatus && h('div', { className: 'dshp-provMeta' }, rowStatus)),
+                    h('div', { className: 'dshp-provControls' },
+                      h('button', {
+                        type: 'button',
+                        className: 'dshp-linkBtn',
+                        disabled: isRowTesting || saving,
+                        onClick: () => void runProbe(provider.id),
+                      }, isRowTesting ? t('testing') : t('testShort')),
+                      h('button', {
+                        type: 'button',
+                        role: 'switch',
+                        'aria-checked': isOverridden,
+                        'aria-label': `${provider.name} ${t('providerOverrideToggle')}`,
+                        className: 'dshp-switchWrap',
+                        disabled: !writable || saving,
+                        onClick: () => toggleProviderOverride(provider.id, !isOverridden),
+                      },
+                        h('span', null, t('providerOverrideToggle')),
+                        h('span', { className: 'dshp-switchTrack', 'aria-hidden': true },
+                          h('span', { className: 'dshp-switchThumb' }))),
+                      !provider.active && h('button', {
+                        type: 'button',
+                        className: 'dshp-iconBtn',
+                        title: t('providerRemove'),
+                        'aria-label': `${t('providerRemove')} ${provider.name}`,
+                        disabled: !writable || saving,
+                        onClick: () => removeCustomProvider(provider.id),
+                      }, '×'))),
+
+                  isOverridden && h('div', { className: 'dshp-provOverrideBody' },
+                    h('div', { className: 'dshp-seg dshp-segSm', role: 'group', 'aria-label': provider.name },
+                      MODES.map((mode) => h('button', {
+                        key: mode,
+                        type: 'button',
+                        className: 'dshp-segBtn',
+                        'data-active': activeMode === mode ? 'true' : undefined,
+                        'aria-pressed': activeMode === mode,
+                        disabled: !writable || saving,
+                        onClick: () => changeProviderMode(provider.id, mode),
+                      }, t(mode)))),
+
+                    activeMode === 'manual' && h('input', {
+                      className: 'dshp-input dshp-inputSm',
+                      type: 'text',
+                      value: entry.proxy,
+                      placeholder: t('placeholder'),
+                      spellCheck: false,
+                      autoComplete: 'off',
+                      disabled: !writable || saving,
+                      onChange: (event) => {
+                        const nextUrl = event.target.value
+                        setProvDrafts((before) => ({
+                          ...before,
+                          [provider.id]: { mode: 'manual', proxy: nextUrl },
+                        }))
+                        setDirtyProvs((before) => {
+                          const copy = new Set(before)
+                          copy.add(provider.id)
+                          return copy
+                        })
+                        setProvErrors((before) => {
+                          if (!before[provider.id]) return before
+                          const copy = { ...before }
+                          delete copy[provider.id]
+                          return copy
+                        })
+                      },
+                      onKeyDown: (event) => {
+                        if (event.key !== 'Enter') return
+                        event.preventDefault()
+                        commitProviderManual(provider.id)
+                      },
+                      onBlur: () => commitProviderManual(provider.id),
+                    })),
+
+                  rowTest && h('div', {
+                    className: `dshp-testRes ${rowTest.ok ? 'dshp-testOk' : 'dshp-testErr'}`,
+                    role: 'status',
+                  }, formatTestResult(t, rowTest)),
+
+                  rowError && h('div', { className: 'dshp-error', role: 'alert' }, rowError))
+              })),
+
+          h('div', { className: 'dshp-addRow' },
+            h('input', {
+              className: 'dshp-input dshp-inputSm',
+              type: 'text',
+              list: suggestions.length > 0 ? datalistId : undefined,
+              value: newProvId,
+              placeholder: t('providerPlaceholder'),
+              spellCheck: false,
+              autoComplete: 'off',
+              disabled: !writable || saving,
+              onChange: (event) => setNewProvId(event.target.value),
+              onKeyDown: (event) => {
+                if (event.key !== 'Enter') return
+                event.preventDefault()
+                addCustomProvider()
+              },
+            }),
+            suggestions.length > 0 && h('datalist', { id: datalistId },
+              suggestions.map((entry) => h('option', { key: entry.id, value: entry.id }, entry.name))),
+            h('button', {
+              type: 'button',
+              className: 'dshp-btn',
+              disabled: !writable || saving || !newProvId.trim(),
+              onClick: addCustomProvider,
+            }, t('providerAdd')))),
 
         (error || (!snapshot.writable && ready)) && h('div', { className: 'dshp-error', role: 'alert' },
           error || t('readOnly')))
@@ -411,9 +1068,14 @@ window.__ModuleLoader__.load({
       const ready = snapshot.status === 'ready'
       const value = snapshot.value ?? {}
       const mode = ready && MODES.includes(value.mode) ? value.mode : 'direct'
-      const route = useRouteStatus(snapshot.revision)
+      const overrideCount = ready ? Object.keys(readProviders(value.providers)).length : 0
+      const route = useRouteStatus(snapshot.revision, STATUS_POLL_MS)
+      const restartMessage = getRestartMessage(t, route.status)
       const description = ready ? routeSummary(t, route.status) : t('loading')
-      const label = `${t('quickLabel')}: ${t(mode)}. ${description}. ${t('quickHint')}`
+      const overrideNote = overrideCount > 0 ? ` (${overrideCount} ${t('quickOverrides')})` : ''
+      const label = restartMessage
+        ? `⚠ ${restartMessage} — ${t('quickLabel')}: ${t(mode)}${overrideNote}`
+        : `${t('quickLabel')}: ${t(mode)}${overrideNote}. ${description}. ${t('quickHint')}`
 
       React.useEffect(() => {
         if (!open) return undefined
@@ -467,7 +1129,11 @@ window.__ModuleLoader__.load({
         if (!rect) return
         setError('')
         setAnchor({ left: Math.round(rect.left), bottom: Math.round(window.innerHeight - rect.top + 8) })
-        setOpen((before) => !before)
+        setOpen((before) => {
+          const next = !before
+          if (next) void route.refresh(false)
+          return next
+        })
       }
 
       const select = async (next) => {
@@ -489,7 +1155,11 @@ window.__ModuleLoader__.load({
         }
       }
 
-      return h('div', { className: 'dshp-quick', 'data-mode': ready ? mode : 'loading' },
+      return h('div', {
+        className: 'dshp-quick',
+        'data-mode': ready ? mode : 'loading',
+        'data-restart': restartMessage ? 'true' : undefined,
+      },
         h('button', {
           ref: button,
           type: 'button',
@@ -510,7 +1180,9 @@ window.__ModuleLoader__.load({
           role: 'menu',
           style: { left: `${anchor.left}px`, bottom: `${anchor.bottom}px` },
         },
-          h('div', { className: 'dshp-menuTitle' }, t('quickLabel')),
+          restartMessage && h('div', { className: 'dshp-menuRestart', role: 'status' },
+            `⚠ ${restartMessage}`),
+          h('div', { className: 'dshp-menuTitle' }, `${t('quickLabel')}${overrideNote}`),
           MODES.map((candidate) => h('button', {
             key: candidate,
             type: 'button',

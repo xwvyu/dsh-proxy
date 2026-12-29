@@ -1,7 +1,7 @@
 {
   "name": "@xwvyu/dsh-proxy",
-  "version": "0.1.15",
-  "description": "Runtime-switchable outbound proxy for DeepSeek Harness: direct, follow-system, or manual HTTP(S)/SOCKS5, applied without a restart.",
+  "version": "0.2.0",
+  "description": "Runtime-switchable global and per-provider outbound proxy for DeepSeek Harness: direct, follow-system, or manual HTTP(S)/SOCKS5, applied without a restart.",
   "license": "MIT",
   "repository": {
     "type": "git",
