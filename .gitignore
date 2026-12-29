@@ -1,0 +1,12 @@
+node_modules/
+*.tgz
+*.log
+.env
+.env.*
+.DS_Store
+Thumbs.db
+
+# Local maintenance & test files
+DSH-VERSION.txt
+scripts/
+test/

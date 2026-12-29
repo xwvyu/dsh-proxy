@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Network proxy",
+    "description": "Routes outbound requests made inside the Harness through an HTTP(S) or SOCKS5 proxy, without a restart. Choose Direct, Follow system (Windows registry, macOS system settings, or proxy environment variables) or Manual in Settings → General → Network proxy, beside bypass hosts, the loopback bypass, and environment export for child processes; the globe button at the sidebar foot switches mode in one click. Processes started while export is on inherit HTTP(S)_PROXY, and turning the bundle off restores the original dispatcher and environment."
+  }
+}

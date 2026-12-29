@@ -1,0 +1,8 @@
+# dsh-proxy bundle layer.
+#
+# Mounts the Host entry with schema defaults: routing starts as `direct`.
+# Change it through the `dsh-proxy` row's config in the profile patch, or from
+# Settings → General → Network proxy. Both apply live; no restart.
+- insert:
+    - id: dsh-proxy
+      name: '@xwvyu/dsh-proxy'
