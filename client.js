@@ -22,11 +22,11 @@ window.__ModuleLoader__.load({
     const EXTRA_LOOPBACK_SUGGESTIONS = ['host.docker.internal', '*.localhost']
     const EXTRA_LAN_SUGGESTIONS = ['100.64.0.0/10', 'host.docker.internal', '*.lan']
     const TEST_TARGETS = [
-      { id: 'gstatic', url: 'https://www.gstatic.com/generate_204', label: 'gstatic (204)' },
-      { id: 'github', url: 'https://github.com', label: 'GitHub' },
-      { id: 'openai', url: 'https://api.openai.com', label: 'OpenAI' },
-      { id: 'deepseek', url: 'https://api.deepseek.com', label: 'DeepSeek' },
-      { id: 'custom', url: '', label: null },
+      { id: 'gstatic', url: 'https://www.gstatic.com/generate_204', label: 'gstatic (204)', host: 'gstatic.com' },
+      { id: 'github', url: 'https://github.com', label: 'GitHub', host: 'github.com' },
+      { id: 'openai', url: 'https://api.openai.com', label: 'OpenAI', host: 'api.openai.com' },
+      { id: 'deepseek', url: 'https://api.deepseek.com', label: 'DeepSeek', host: 'api.deepseek.com' },
+      { id: 'custom', url: '', label: null, host: '' },
     ]
     const STATUS_POLL_MS = 60_000
     const BARE_HOST_PORT = /^(?:[^\s@/:]+(?::[^\s@/]*)?@)?(?:\[[^\]]+\]|[^\s/:]+):\d{1,5}\/?$/
@@ -35,13 +35,15 @@ window.__ModuleLoader__.load({
       zh: {
         title: '网络代理',
         modeLabel: '全局代理',
-        description: '控制 Harness 进程内出站请求的走向；子进程是否跟随由“导出环境变量”决定。本地回环与局域网默认直连。保存即生效，无需重启。',
+        description: '控制 Harness 出站流量，保存即生效，无需重启。',
         direct: '直连',
         system: '跟随系统',
         manual: '手动代理',
         proxy: '代理地址',
-        bypass: '直连地址（每行一个）',
-        bypassSystem: '额外直连地址（每行一个，与系统绕过规则合并）',
+        bypass: '直连地址',
+        bypassSystem: '额外直连地址',
+        bypassHint: '每行一个，支持域名与 IPv4/IPv6 网段',
+        bypassSystemHint: '每行一个，与系统绕过规则合并',
         exportEnv: '让之后启动的子进程也使用代理',
         bypassLoopback: '本地回环始终直连',
         bypassLan: '局域网地址始终直连',
@@ -53,7 +55,8 @@ window.__ModuleLoader__.load({
         rangeDefaultBadge: '默认',
         rangeCustomBadge: '自定义',
         rangeReset: '恢复默认',
-        rangeAddPlaceholder: '输入网段或域名（如 192.168.10.0/24、host.docker.internal）',
+        loopbackAddPlaceholder: 'host.docker.internal, [::1]:11434',
+        lanAddPlaceholder: '192.168.10.0/24, fd00::/8, *.lan',
         rangeLoopbackDisabled: '当前未勾选「本地回环始终直连」，以下规则暂不生效',
         rangeLanDisabled: '当前未勾选「局域网地址始终直连」，以下规则暂不生效',
         rangeRemoveRule: '移除规则',
@@ -93,10 +96,14 @@ window.__ModuleLoader__.load({
         quickLabel: '网络代理',
         quickOverrides: '个供应商覆盖',
         quickHint: '编辑地址、直连规则与按供应商覆盖：设置 → 通用设置 → 网络代理',
-        menuRefreshSystem: '刷新系统代理',
+        menuRefreshSystem: '刷新系统',
         menuTestConnection: '测试连接',
+        statusBadgeActive: '代理中',
+        statusBadgeDirect: '直连',
+        statusBadgeError: '异常',
+        bypassCountLabel: '条绕过',
         providersTitle: '按模型供应商覆盖',
-        providersHint: '默认与上方「全局代理」保持一致；开启「单独配置」后可为该供应商选择与全局相同的三档路由。',
+        providersHint: '默认跟随全局代理，开启「单独配置」可独立指定路由。',
         providersEmpty: '未检测到已启用的模型供应商，可在下方手动输入供应商 ID 添加。',
         providerInherit: '同全局',
         providerOverrideToggle: '单独配置',
@@ -131,13 +138,15 @@ window.__ModuleLoader__.load({
       en: {
         title: 'Network proxy',
         modeLabel: 'Global proxy',
-        description: 'Routes outbound requests made inside the Harness process; child processes follow only when environment export is on. Loopback and LAN stay direct by default. Saves apply without a restart.',
+        description: 'Routes Harness outbound traffic live without a restart.',
         direct: 'Direct',
         system: 'Follow system',
         manual: 'Manual proxy',
         proxy: 'Proxy URL',
-        bypass: 'Bypass hosts (one per line)',
-        bypassSystem: 'Extra bypass hosts (one per line, merged with system bypass list)',
+        bypass: 'Bypass hosts',
+        bypassSystem: 'Extra bypass hosts',
+        bypassHint: 'One per line — domains or IPv4/IPv6 CIDR',
+        bypassSystemHint: 'One per line, merged with OS bypass list',
         exportEnv: 'Also use the proxy for processes started later',
         bypassLoopback: 'Always keep loopback direct',
         bypassLan: 'Always keep LAN addresses direct',
@@ -149,7 +158,8 @@ window.__ModuleLoader__.load({
         rangeDefaultBadge: 'default',
         rangeCustomBadge: 'custom',
         rangeReset: 'Reset defaults',
-        rangeAddPlaceholder: 'Add CIDR or host (e.g. 192.168.10.0/24, host.docker.internal)',
+        loopbackAddPlaceholder: 'host.docker.internal, [::1]:11434',
+        lanAddPlaceholder: '192.168.10.0/24, fd00::/8, *.lan',
         rangeLoopbackDisabled: 'Loopback bypass is unchecked; these rules are currently inactive',
         rangeLanDisabled: 'LAN bypass is unchecked; these rules are currently inactive',
         rangeRemoveRule: 'Remove rule',
@@ -189,10 +199,14 @@ window.__ModuleLoader__.load({
         quickLabel: 'Network proxy',
         quickOverrides: 'provider override(s)',
         quickHint: 'Edit URL, bypass rules, and per-provider overrides: Settings → General → Network proxy',
-        menuRefreshSystem: 'Refresh system proxy',
-        menuTestConnection: 'Test connection',
+        menuRefreshSystem: 'Refresh',
+        menuTestConnection: 'Test',
+        statusBadgeActive: 'Proxying',
+        statusBadgeDirect: 'Direct',
+        statusBadgeError: 'Issue',
+        bypassCountLabel: 'bypass',
         providersTitle: 'Per-provider overrides',
-        providersHint: 'Follows Global proxy above by default. Turn on Custom to pick one of the same three routing modes for that provider.',
+        providersHint: 'Follows global proxy by default. Toggle Custom to override.',
         providersEmpty: 'No active model providers detected. Enter a provider ID below to add one.',
         providerInherit: 'Global',
         providerOverrideToggle: 'Custom',
@@ -227,116 +241,191 @@ window.__ModuleLoader__.load({
     }
 
     const CSS = `
-.dshp-row{display:flex;flex-direction:column;gap:12px;padding:16px 0;font-size:13px;color:var(--dsw-alias-label-primary)}
-.dshp-row-legacy{border-bottom:.5px solid var(--dsw-alias-border-l1)}
-.dshp-head{display:flex;align-items:flex-start;gap:16px}
-.dshp-text{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px}
-.dshp-title{font-size:14px;line-height:22px}
-.dshp-hint{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}
-.dshp-seg{display:inline-flex;flex:none;padding:2px;border-radius:999px;background:var(--dsw-alias-bg-layer-2)}
-.dshp-segBtn{border:0;border-radius:999px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:13px;line-height:20px;padding:5px 12px;cursor:pointer;white-space:nowrap}
+.dshp-row,.dshp-menu,.dshp-ddMenu{
+  --dshp-font-sans:var(--dsw-font-family,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",sans-serif);
+  --dshp-font-mono:var(--ds-font-family-code,ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,"Liberation Mono",monospace);
+  --dshp-fill-subtle:color-mix(in srgb,var(--dsw-alias-label-primary) 4.2%,transparent);
+  --dshp-fill-control:color-mix(in srgb,var(--dsw-alias-label-primary) 6.5%,transparent);
+  --dshp-fill-hover:color-mix(in srgb,var(--dsw-alias-label-primary) 10.5%,transparent);
+  --dshp-hairline:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent);
+  --dshp-hairline-strong:color-mix(in srgb,var(--dsw-alias-label-primary) 14%,transparent);
+  --dshp-frost-bg:rgb(246 246 244 / 76%);
+  --dshp-frost-border:rgb(0 0 0 / 7%);
+  --dshp-frost-shadow:0 16px 40px -12px rgb(0 0 0 / 16%),0 2px 8px -2px rgb(0 0 0 / 6%);
+  font-family:var(--dshp-font-sans);
+}
+[data-ds-dark-theme] .dshp-row,[data-ds-dark-theme] .dshp-menu,[data-ds-dark-theme] .dshp-ddMenu,.dark .dshp-row,.dark .dshp-menu,.dark .dshp-ddMenu{
+  --dshp-fill-subtle:rgb(255 255 255 / 4%);
+  --dshp-fill-control:rgb(255 255 255 / 7.5%);
+  --dshp-fill-hover:rgb(255 255 255 / 12%);
+  --dshp-hairline:rgb(255 255 255 / 8%);
+  --dshp-hairline-strong:rgb(255 255 255 / 16%);
+  --dshp-frost-bg:rgb(32 33 36 / 74%);
+  --dshp-frost-border:rgb(255 255 255 / 10%);
+  --dshp-frost-shadow:0 20px 48px -12px rgb(0 0 0 / 60%),0 4px 12px rgb(0 0 0 / 32%);
+}
+.dshp-row{display:flex;flex-direction:column;gap:18px;padding:12px 0 20px;font-size:13px;color:var(--dsw-alias-label-primary)}
+.dshp-row-legacy{border-bottom:1px solid var(--dshp-hairline)}
+.dshp-card{display:flex;flex-direction:column;gap:16px;padding:18px 20px;border-radius:16px;border:1px solid var(--dshp-hairline);background:var(--dshp-fill-subtle)}
+.dshp-headWrap{display:flex;flex-direction:column;gap:6px}
+.dshp-head{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.dshp-text{display:flex;flex:1;min-width:200px;flex-direction:column;gap:5px}
+.dshp-titleRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dshp-title{font-size:15px;font-weight:600;letter-spacing:0;line-height:22px;color:var(--dsw-alias-label-primary)}
+.dshp-hint{color:var(--dsw-alias-label-secondary);font-size:13px;line-height:21px}
+.dshp-badge{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:500;line-height:17px;background:var(--dshp-fill-control);color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
+.dshp-badge[data-state="active"]{background:color-mix(in srgb,var(--dsw-alias-state-success-primary,#16a34a) 11%,transparent);color:var(--dsw-alias-state-success-primary,#16a34a)}
+.dshp-badge[data-state="error"]{background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#dc2626) 11%,transparent);color:var(--dsw-alias-state-error-primary,#dc2626)}
+.dshp-dot{width:6px;height:6px;border-radius:50%;flex:none;background:var(--dsw-alias-state-idle-primary,#9ca3af)}
+.dshp-dot[data-state="active"]{background:var(--dsw-alias-state-success-primary,#16a34a)}
+.dshp-dot[data-state="error"]{background:var(--dsw-alias-state-error-primary,#dc2626)}
+.dshp-dot[data-state="warn"]{background:var(--dsw-alias-state-warn-primary,#d97706)}
+.dshp-seg{display:inline-flex;flex:none;padding:3px;border-radius:10px;background:var(--dshp-fill-control);gap:2px}
+.dshp-segBtn{border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:13px;font-weight:500;line-height:18px;padding:5px 12px;cursor:pointer;white-space:nowrap;transition:color .15s ease,background-color .15s ease}
 .dshp-segBtn:hover:not(:disabled):not([data-active="true"]){color:var(--dsw-alias-label-primary)}
-.dshp-segBtn[data-active="true"]{background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary)}
-.dshp-segBtn:disabled{cursor:default;opacity:.6}
-.dshp-segSm .dshp-segBtn{font-size:12px;line-height:18px;padding:3px 9px}
-.dshp-segBtn:focus-visible,.dshp-input:focus-visible,.dshp-textarea:focus-visible,.dshp-select:focus-visible,.dshp-linkBtn:focus-visible,.dshp-quickBtn:focus-visible,.dshp-menuItem:focus-visible,.dshp-btn:focus-visible,.dshp-iconBtn:focus-visible,.dshp-chip:focus-visible,.dshp-chipDel:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
-.dshp-form{display:flex;flex-direction:column;gap:10px}
-.dshp-field{display:flex;flex-direction:column;gap:5px}
-.dshp-fieldLabel{color:var(--dsw-alias-label-secondary);font-size:12px}
+.dshp-segBtn[data-active="true"]{background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary);box-shadow:0 1px 2px rgb(0 0 0 / 7%)}
+.dshp-segBtn:disabled{cursor:default;opacity:.5}
+.dshp-segSm{padding:2px;border-radius:9px}
+.dshp-segSm .dshp-segBtn{font-size:12px;line-height:16px;padding:4px 10px;border-radius:7px}
+.dshp-segBtn:focus-visible,.dshp-input:focus-visible,.dshp-textarea:focus-visible,.dshp-ddTrigger:focus-visible,.dshp-ddItem:focus-visible,.dshp-pillBtn:focus-visible,.dshp-linkBtn:focus-visible,.dshp-quickBtn:focus-visible,.dshp-menuItem:focus-visible,.dshp-btn:focus-visible,.dshp-iconBtn:focus-visible,.dshp-tokenBtn:focus-visible,.dshp-tokenDel:focus-visible,.dshp-suggestToken:focus-visible,.dshp-check:has(.dshp-checkNative:focus-visible){outline:2px solid var(--dsw-alias-label-primary);outline-offset:2px}
+.dshp-form{display:flex;flex-direction:column;gap:14px}
+.dshp-field{display:flex;flex-direction:column;gap:7px}
+.dshp-fieldHead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.dshp-fieldLabel{color:var(--dsw-alias-label-primary);font-size:13px;font-weight:500}
+.dshp-fieldSub{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-size:12px;line-height:18px}
 .dshp-inputRow{display:flex;align-items:center;gap:8px}
 .dshp-inputRow .dshp-input{flex:1;min-width:0}
-.dshp-input,.dshp-textarea{box-sizing:border-box;width:100%;padding:8px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px}
-.dshp-inputSm{padding:6px 8px;font-size:12px}
-.dshp-select{padding:2px 6px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:18px;cursor:pointer}
-.dshp-select:disabled{opacity:.6;cursor:default}
+.dshp-input,.dshp-textarea{box-sizing:border-box;width:100%;padding:8px 11px;border:1px solid var(--dshp-hairline);border-radius:10px;background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary);font-family:var(--dshp-font-mono);font-size:13px;line-height:20px;transition:border-color .15s ease,box-shadow .15s ease}
+.dshp-input:hover:not(:disabled),.dshp-textarea:hover:not(:disabled){border-color:var(--dshp-hairline-strong)}
+.dshp-input:focus,.dshp-textarea:focus{outline:none;border-color:var(--dsw-alias-label-primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent)}
+.dshp-input::placeholder{font-family:var(--dshp-font-sans);font-size:13px;color:var(--dsw-alias-label-secondary);opacity:.65}
+.dshp-inputMono::placeholder,.dshp-textarea::placeholder{font-family:var(--dshp-font-mono);font-size:13px;color:var(--dsw-alias-label-secondary);opacity:.65}
+.dshp-inputSm{padding:7px 11px;font-size:13px;border-radius:9px}
+.dshp-rangePanel .dshp-input{background:var(--dsw-alias-bg-overlay)}
+.dshp-textarea{min-height:66px;resize:vertical}
+.dshp-dd{position:relative;display:inline-flex}
+.dshp-ddTrigger{display:inline-flex;align-items:center;gap:5px;padding:4.5px 10px 4.5px 11px;border-radius:8px;border:0;background:var(--dshp-fill-control);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;font-weight:500;line-height:18px;cursor:pointer;white-space:nowrap;transition:background-color .14s ease}
+.dshp-ddTrigger:hover:not(:disabled),.dshp-ddTrigger[aria-expanded="true"]{background:var(--dshp-fill-hover)}
+.dshp-ddTrigger:disabled{opacity:.5;cursor:default}
+.dshp-ddMenu{position:fixed;z-index:999;min-width:210px;padding:5px;border-radius:16px;border:1px solid var(--dshp-frost-border);background:var(--dshp-frost-bg);backdrop-filter:blur(28px) saturate(180%);-webkit-backdrop-filter:blur(28px) saturate(180%);box-shadow:var(--dshp-frost-shadow);display:flex;flex-direction:column}
+.dshp-ddMenuScroll{max-height:240px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.dshp-ddItem{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;padding:8px 12px;border:0;border-radius:11px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;font-weight:450;line-height:18px;text-align:left;cursor:pointer;transition:background-color .12s ease}
+.dshp-ddItem:hover{background:var(--dshp-fill-control)}
+.dshp-ddItem+.dshp-ddItem{position:relative}
+.dshp-ddItem+.dshp-ddItem::before{content:"";position:absolute;top:0;left:12px;right:12px;height:1px;background:var(--dshp-hairline);pointer-events:none}
+.dshp-ddItem:hover::before,.dshp-ddItem:hover+.dshp-ddItem::before{opacity:0}
+.dshp-ddItemMain{display:flex;flex-direction:column;gap:1px;min-width:0}
+.dshp-ddItemTitle{font-size:13px;line-height:18px;color:var(--dsw-alias-label-primary)}
+.dshp-ddHost{font-family:var(--dshp-font-mono);font-size:12px;line-height:16px;color:var(--dsw-alias-label-secondary)}
+.dshp-ddCheck{width:14px;height:14px;display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--dsw-alias-label-primary)}
 .dshp-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.dshp-chipGroup{display:inline-flex;align-items:center;border-radius:999px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2);overflow:hidden}
-.dshp-chip{border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;line-height:16px;padding:3px 8px;cursor:pointer;white-space:nowrap}
-.dshp-chip:hover:not(:disabled){color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-overlay)}
-.dshp-chip:disabled{opacity:.6;cursor:default}
-.dshp-chipSys{color:var(--dsw-alias-brand-primary)}
-.dshp-chipDel{border:0;border-left:1px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:16px;padding:3px 6px;cursor:pointer}
-.dshp-chipDel:hover:not(:disabled){color:var(--dsw-alias-state-error-primary);background:var(--dsw-alias-bg-overlay)}
-.dshp-chipDel:disabled{opacity:.5;cursor:default}
-.dshp-textarea{min-height:56px;resize:vertical}
-.dshp-check{display:inline-flex;align-items:center;gap:6px;color:var(--dsw-alias-label-secondary);font-size:12px;cursor:pointer}
-.dshp-checks{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px}
-.dshp-check:has(input:disabled){cursor:default;opacity:.6}
-.dshp-rangePanel{display:flex;flex-direction:column;gap:10px;padding:10px 12px;border-radius:10px;border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1,transparent)}
-.dshp-rangeBlock{display:flex;flex-direction:column;gap:7px}
-.dshp-rangeBlock+.dshp-rangeBlock{padding-top:10px;border-top:.5px solid var(--dsw-alias-border-l2)}
+.dshp-token{display:inline-flex;align-items:center;gap:4px;padding:3px 5px 3px 10px;border-radius:999px;border:0;background:var(--dshp-fill-control);transition:background-color .14s ease}
+.dshp-token:hover{background:var(--dshp-fill-hover)}
+.dshp-tokenText{font-family:var(--dshp-font-mono);font-size:12px;line-height:18px;color:var(--dsw-alias-label-primary)}
+.dshp-tokenBtn{border:0;background:transparent;padding:0 2px 0 0;color:var(--dsw-alias-label-primary);font-family:var(--dshp-font-mono);font-size:12px;font-weight:500;line-height:18px;cursor:pointer;white-space:nowrap}
+.dshp-tokenBtn:disabled{opacity:.5;cursor:default}
+.dshp-tokenSys{padding:4px 10px;font-family:var(--dshp-font-sans);font-size:12px;font-weight:500}
+.dshp-tokenDel{border:0;width:18px;height:18px;padding:0;border-radius:50%;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:13px;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background-color .14s ease,color .14s ease}
+.dshp-tokenDel:hover:not(:disabled){background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#dc2626) 14%,transparent);color:var(--dsw-alias-state-error-primary,#dc2626)}
+.dshp-tokenDel:disabled{opacity:.4;cursor:default}
+.dshp-suggestToken{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:999px;border:1px dashed var(--dshp-hairline-strong);background:transparent;color:var(--dsw-alias-label-secondary);font-family:var(--dshp-font-mono);font-size:12px;line-height:16px;cursor:pointer;white-space:nowrap;transition:background-color .14s ease,color .14s ease,border-color .14s ease}
+.dshp-suggestToken:hover:not(:disabled){border-style:solid;border-color:transparent;background:var(--dshp-fill-control);color:var(--dsw-alias-label-primary)}
+.dshp-suggestToken:disabled{opacity:.45;cursor:default}
+.dshp-checks{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px}
+.dshp-check{position:relative;display:inline-flex;align-items:center;gap:7px;color:var(--dsw-alias-label-secondary);font-size:13px;line-height:19px;cursor:pointer;user-select:none;transition:color .14s ease;border-radius:6px}
+.dshp-check:hover,.dshp-check[data-checked="true"]{color:var(--dsw-alias-label-primary)}
+.dshp-check[data-disabled="true"]{cursor:default;opacity:.55}
+.dshp-checkNative{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
+.dshp-checkBox{width:15px;height:15px;border-radius:4.5px;border:1.25px solid var(--dshp-hairline-strong);background:transparent;display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--dsw-alias-label-primary-inverted,#fff);transition:background-color .14s ease,border-color .14s ease}
+.dshp-check[data-checked="true"] .dshp-checkBox{background:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-label-primary)}
+.dshp-rangeToggle{margin-left:auto}
+.dshp-rangePanel{display:flex;flex-direction:column;gap:12px;padding:12px 14px;border-radius:12px;background:var(--dshp-fill-subtle);border:1px solid var(--dshp-hairline)}
+.dshp-rangeBlock{display:flex;flex-direction:column;gap:8px}
+.dshp-rangeBlock+.dshp-rangeBlock{padding-top:12px;border-top:1px solid var(--dshp-hairline)}
 .dshp-rangeHead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.dshp-rangeTitleWrap{display:inline-flex;align-items:center;gap:6px}
-.dshp-rangeTitle{font-size:12px;font-weight:500;color:var(--dsw-alias-label-primary)}
-.dshp-rangeBadge{font-size:11px;line-height:16px;padding:0 6px;border-radius:999px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary)}
-.dshp-rangeBadgeCustom{color:var(--dsw-alias-brand-primary)}
-.dshp-rangeChipText{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;line-height:16px;padding:3px 8px;color:var(--dsw-alias-label-primary)}
-.dshp-rangeDim{opacity:.6}
-.dshp-status{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--dsw-alias-label-secondary);flex-wrap:wrap}
-.dshp-statusText{flex:1;min-width:180px}
-.dshp-statusActions{display:inline-flex;align-items:center;gap:8px;flex:none;flex-wrap:wrap}
+.dshp-rangeTitleWrap{display:inline-flex;align-items:center;gap:7px}
+.dshp-rangeTitle{font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary)}
+.dshp-rangeBadge{font-size:12px;line-height:16px;padding:1px 8px;border-radius:999px;background:var(--dshp-fill-control);color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
+.dshp-rangeBadgeCustom{color:var(--dsw-alias-label-primary);font-weight:500}
+.dshp-rangeDim{opacity:.55}
+.dshp-telemetry{display:flex;align-items:center;justify-content:space-between;gap:14px;padding-top:14px;border-top:1px solid var(--dshp-hairline);flex-wrap:wrap}
+.dshp-telemetryLeft{display:flex;flex-direction:column;gap:5px;min-width:0;flex:1}
+.dshp-telemetryRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dshp-telemetryMain{font-size:13px;font-weight:500;color:var(--dsw-alias-label-primary);line-height:19px}
+.dshp-monoPill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:6px;background:var(--dshp-fill-control);font-family:var(--dshp-font-mono);font-size:12px;line-height:17px;color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums}
+.dshp-metaMuted{font-size:12px;color:var(--dsw-alias-label-secondary);line-height:18px;letter-spacing:.01em;padding-left:14px;font-variant-numeric:tabular-nums}
+.dshp-statusActions{display:inline-flex;align-items:center;gap:6px;flex:none;flex-wrap:wrap}
+.dshp-pillBtn{display:inline-flex;align-items:center;gap:5px;padding:4.5px 11px;border-radius:8px;border:0;background:var(--dshp-fill-control);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;font-weight:500;line-height:18px;cursor:pointer;white-space:nowrap;transition:background-color .14s ease,color .14s ease}
+.dshp-pillBtn:hover:not(:disabled),.dshp-pillBtn[aria-expanded="true"]{background:var(--dshp-fill-hover)}
+.dshp-pillBtn:disabled{opacity:.5;cursor:default}
+.dshp-pillBtnGhost{background:transparent;color:var(--dsw-alias-label-secondary)}
+.dshp-pillBtnGhost:hover:not(:disabled){background:var(--dshp-fill-control);color:var(--dsw-alias-label-primary)}
 .dshp-testCustomRow{display:flex;align-items:center;gap:8px}
 .dshp-testCustomRow .dshp-input{flex:1;min-width:0}
-.dshp-linkBtn{border:0;background:transparent;color:var(--dsw-alias-brand-primary);font:inherit;font-size:12px;padding:0;cursor:pointer;white-space:nowrap}
-.dshp-linkBtn:disabled{opacity:.6;cursor:default}
-.dshp-testRes{font-size:12px;line-height:18px}
-.dshp-testOk{color:var(--dsw-alias-state-success-primary)}
-.dshp-testErr{color:var(--dsw-alias-state-error-primary)}
-.dshp-error{color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:18px}
-.dshp-divider{height:0;border-top:.5px solid var(--dsw-alias-border-l2);margin:4px 0}
+.dshp-linkBtn{display:inline-flex;align-items:center;gap:4px;border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;font-weight:500;padding:3px 8px;border-radius:7px;cursor:pointer;white-space:nowrap;transition:background-color .14s ease,color .14s ease}
+.dshp-linkBtn:hover:not(:disabled){color:var(--dsw-alias-label-primary);background:var(--dshp-fill-control)}
+.dshp-linkBtn:disabled{opacity:.5;cursor:default}
+.dshp-testRes{display:flex;align-items:center;gap:6px;padding:7px 11px;border-radius:10px;font-size:12px;line-height:17px;font-variant-numeric:tabular-nums}
+.dshp-testOk{color:var(--dsw-alias-state-success-primary,#16a34a);background:color-mix(in srgb,var(--dsw-alias-state-success-primary,#16a34a) 8%,transparent)}
+.dshp-testErr{color:var(--dsw-alias-state-error-primary,#dc2626);background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#dc2626) 8%,transparent)}
+.dshp-error{color:var(--dsw-alias-state-error-primary,#dc2626);font-size:12px;line-height:18px;padding:2px 2px 0}
 .dshp-section{display:flex;flex-direction:column;gap:10px}
-.dshp-sectionHead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
-.dshp-provList{display:flex;flex-direction:column;gap:8px}
-.dshp-provRow{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:10px;border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1,transparent)}
-.dshp-provHead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.dshp-sectionHead{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.dshp-provGroup{display:flex;flex-direction:column;border-radius:16px;border:1px solid var(--dshp-hairline);background:var(--dshp-fill-subtle);overflow:hidden}
+.dshp-provRow{display:flex;flex-direction:column;gap:10px;padding:12px 16px;transition:background-color .14s ease}
+.dshp-provRow+.dshp-provRow{border-top:1px solid var(--dshp-hairline)}
+.dshp-provRow:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 2.2%,transparent)}
+.dshp-provRow[data-custom="true"]{background:color-mix(in srgb,var(--dsw-alias-label-primary) 3%,transparent)}
+.dshp-provHead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .dshp-provInfo{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
-.dshp-provTitleLine{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.dshp-provName{font-size:13px;font-weight:500;line-height:18px;color:var(--dsw-alias-label-primary)}
-.dshp-provId{font-size:11px;line-height:16px;padding:0 5px;border-radius:4px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-.dshp-provMeta{font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary)}
+.dshp-provTitleLine{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.dshp-provName{font-size:14px;font-weight:550;line-height:20px;color:var(--dsw-alias-label-primary)}
+.dshp-provId{font-size:12px;line-height:17px;padding:1px 7px;border-radius:5px;background:var(--dshp-fill-control);color:var(--dsw-alias-label-secondary);font-family:var(--dshp-font-mono)}
+.dshp-provMeta{display:inline-flex;align-items:center;gap:6px;font-size:12px;line-height:18px;letter-spacing:.01em;color:var(--dsw-alias-label-secondary)}
 .dshp-provControls{display:flex;align-items:center;gap:10px;flex:none}
-.dshp-provOverrideBody{display:flex;flex-direction:column;gap:8px;padding-top:8px;border-top:.5px solid var(--dsw-alias-border-l2)}
-.dshp-switchWrap{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;padding:0;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:18px;cursor:pointer;white-space:nowrap}
-.dshp-switchWrap[aria-checked="true"]{color:var(--dsw-alias-label-primary)}
-.dshp-switchWrap:disabled{cursor:default;opacity:.6}
-.dshp-switchTrack{position:relative;display:inline-block;width:28px;height:16px;border-radius:999px;background:var(--dsw-alias-border-l2);transition:background-color .15s ease;flex:none}
-.dshp-switchWrap[aria-checked="true"] .dshp-switchTrack{background:var(--dsw-alias-brand-primary)}
-.dshp-switchThumb{position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgb(0 0 0 / 20%);transition:transform .15s ease}
-.dshp-switchWrap[aria-checked="true"] .dshp-switchThumb{transform:translateX(12px)}
-.dshp-switchWrap:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px;border-radius:6px}
-.dshp-restartBanner{display:flex;align-items:center;gap:6px;padding:7px 10px;border-radius:8px;background:color-mix(in srgb,var(--dsw-alias-state-warning-primary,#d97706) 12%,transparent);border:1px solid color-mix(in srgb,var(--dsw-alias-state-warning-primary,#d97706) 35%,transparent);color:var(--dsw-alias-state-warning-primary,#b45309);font-size:12px;line-height:17px}
-.dshp-menuRestart{margin:2px 2px 6px;padding:6px 8px;border-radius:6px;background:color-mix(in srgb,var(--dsw-alias-state-warning-primary,#d97706) 12%,transparent);border:1px solid color-mix(in srgb,var(--dsw-alias-state-warning-primary,#d97706) 35%,transparent);color:var(--dsw-alias-state-warning-primary,#b45309);font-size:12px;line-height:16px}
-.dshp-iconBtn{border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:14px;line-height:1;width:24px;height:24px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
-.dshp-iconBtn:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
-.dshp-iconBtn:disabled{opacity:.5;cursor:default}
+.dshp-provOverrideBody{display:flex;flex-direction:column;gap:10px;padding-top:10px;border-top:1px solid var(--dshp-hairline)}
+.dshp-switchWrap{display:inline-flex;align-items:center;gap:7px;border:0;background:transparent;padding:2px 0;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;font-weight:500;line-height:18px;cursor:pointer;white-space:nowrap;transition:color .14s ease}
+.dshp-switchWrap:hover:not(:disabled),.dshp-switchWrap[aria-checked="true"]{color:var(--dsw-alias-label-primary)}
+.dshp-switchWrap:disabled{cursor:default;opacity:.5}
+.dshp-switchTrack{position:relative;display:inline-block;width:30px;height:17px;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 14%,transparent);transition:background-color .16s ease;flex:none}
+.dshp-switchWrap[aria-checked="true"] .dshp-switchTrack{background:var(--dsw-alias-label-primary)}
+.dshp-switchThumb{position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:var(--dsw-alias-label-primary-inverted,#fff);box-shadow:0 1px 2px rgb(0 0 0 / 20%);transition:transform .16s ease}
+.dshp-switchWrap[aria-checked="true"] .dshp-switchThumb{transform:translateX(13px)}
+.dshp-switchWrap:focus-visible{outline:2px solid var(--dsw-alias-label-primary);outline-offset:2px;border-radius:6px}
+.dshp-restartBanner{display:flex;align-items:center;gap:8px;padding:9px 13px;border-radius:11px;background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 10%,transparent);color:var(--dsw-alias-state-warn-primary,#b45309);font-size:12px;font-weight:500;line-height:17px}
+.dshp-menuRestart{margin:2px 4px 4px;padding:7px 10px;border-radius:10px;background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 12%,transparent);color:var(--dsw-alias-state-warn-primary,#b45309);font-size:11.5px;font-weight:500;line-height:16px}
+.dshp-iconBtn{border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:15px;line-height:1;width:24px;height:24px;border-radius:50%;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:background-color .14s ease,color .14s ease}
+.dshp-iconBtn:hover:not(:disabled){background:var(--dshp-fill-control);color:var(--dsw-alias-label-primary)}
+.dshp-iconBtn:disabled{opacity:.45;cursor:default}
 .dshp-addRow{display:flex;align-items:center;gap:8px}
 .dshp-addRow .dshp-input{flex:1;min-width:0}
-.dshp-btn{flex:none;padding:6px 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:18px;cursor:pointer;white-space:nowrap}
-.dshp-btn:hover:not(:disabled){background:var(--dsw-alias-bg-overlay)}
-.dshp-btn:disabled{opacity:.5;cursor:default}
+.dshp-btn{flex:none;padding:6.5px 14px;border:0;border-radius:9px;background:var(--dshp-fill-control);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;font-weight:500;line-height:18px;cursor:pointer;white-space:nowrap;transition:background-color .14s ease}
+.dshp-btn:hover:not(:disabled){background:var(--dshp-fill-hover)}
+.dshp-btn:disabled{opacity:.45;cursor:default}
 .dshp-quick{position:relative;display:flex;align-items:center;justify-content:center}
-.dshp-quickBtn{display:flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--dsw-alias-label-primary);cursor:pointer}
+.dshp-quickBtn{display:flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--dsw-alias-label-primary);cursor:pointer;transition:background-color .15s ease}
 .dshp-quickBtn:hover:not(:disabled),.dshp-quickBtn[aria-expanded="true"]{background:var(--dsw-alias-bg-layer-2)}
-.dshp-quickBtn:disabled{cursor:default;opacity:.6}
+.dshp-quickBtn:disabled{cursor:default;opacity:.55}
 .dshp-quickIcon{position:relative;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px}
-.dshp-quickDot{position:absolute;right:-1px;bottom:-1px;width:6px;height:6px;border-radius:50%;border:1.5px solid var(--dsw-specific-sidebar-fill);background:var(--dsw-alias-state-idle-primary)}
+.dshp-quickDot{position:absolute;right:-1px;bottom:-1px;width:6.5px;height:6.5px;border-radius:50%;border:1.5px solid var(--dsw-specific-sidebar-fill);background:var(--dsw-alias-state-idle-primary)}
 .dshp-quick[data-state="active"] .dshp-quickDot{background:var(--dsw-alias-state-success-primary)}
 .dshp-quick[data-state="error"] .dshp-quickDot{background:var(--dsw-alias-state-error-primary)}
-.dshp-quick[data-state="restart"] .dshp-quickDot{background:var(--dsw-alias-state-warning-primary,#d97706)}
-.dshp-quickError{position:absolute;bottom:44px;left:0;z-index:60;width:max-content;max-width:220px;padding:4px 8px;border-radius:6px;background:var(--dsw-alias-bg-overlay);border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:18px;cursor:pointer}
-.dshp-menu{position:fixed;z-index:70;min-width:210px;max-width:290px;padding:6px;border-radius:10px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-overlay);box-shadow:0 8px 24px rgb(0 0 0 / 18%)}
-.dshp-menuTitle{padding:4px 8px 2px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:16px}
-.dshp-menuStatus{padding:0 8px 6px;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:15px;word-break:break-word}
-.dshp-menuStatusErr{color:var(--dsw-alias-state-error-primary)}
-.dshp-menuDivider{height:0;border-top:.5px solid var(--dsw-alias-border-l2);margin:4px 2px}
-.dshp-menuTestRes{padding:4px 8px;font-size:11px;line-height:15px;word-break:break-word}
-.dshp-menuItem{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;line-height:20px;text-align:left;cursor:pointer}
-.dshp-menuItem:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2)}
-.dshp-menuItem:disabled{opacity:.6;cursor:default}
-.dshp-menuItem[data-active="true"]{color:var(--dsw-alias-brand-primary)}
-.dshp-menuItemSub{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}
-.dshp-menuItemSub:hover:not(:disabled){color:var(--dsw-alias-label-primary)}
-.dshp-menuCheck{width:12px;flex:none}
+.dshp-quick[data-state="restart"] .dshp-quickDot{background:var(--dsw-alias-state-warn-primary,#d97706)}
+.dshp-quickError{position:absolute;bottom:44px;left:0;z-index:60;width:max-content;max-width:240px;padding:7px 11px;border-radius:12px;background:var(--dshp-frost-bg);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid var(--dshp-frost-border);color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:17px;box-shadow:var(--dshp-frost-shadow);cursor:pointer}
+.dshp-menu{position:fixed;z-index:999;min-width:236px;max-width:296px;padding:6px;border-radius:18px;border:1px solid var(--dshp-frost-border);background:var(--dshp-frost-bg);backdrop-filter:blur(32px) saturate(180%);-webkit-backdrop-filter:blur(32px) saturate(180%);box-shadow:var(--dshp-frost-shadow);display:flex;flex-direction:column}
+.dshp-menuHeader{display:flex;flex-direction:column;gap:3px;padding:8px 12px 9px}
+.dshp-menuTitleRow{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dshp-menuTitle{color:var(--dsw-alias-label-primary);font-size:13px;font-weight:600;letter-spacing:-.01em;line-height:18px}
+.dshp-menuStatus{display:flex;align-items:center;gap:6px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:17px;font-family:var(--dshp-font-mono);word-break:break-word}
+.dshp-menuStatusErr{color:var(--dsw-alias-state-error-primary);font-family:var(--dshp-font-sans)}
+.dshp-menuSep{height:1px;background:var(--dshp-hairline);margin:4px 10px}
+.dshp-menuTestRes{margin:4px 6px 2px;padding:6px 9px;border-radius:10px;font-size:11.5px;line-height:15px;font-variant-numeric:tabular-nums;word-break:break-word}
+.dshp-menuItem{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:8.5px 12px;border:0;border-radius:11px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;font-weight:450;line-height:18px;text-align:left;cursor:pointer;transition:background-color .12s ease}
+.dshp-menuItem:hover:not(:disabled){background:var(--dshp-fill-control)}
+.dshp-menuItem:disabled{opacity:.45;cursor:default}
+.dshp-menuItemLeft{display:inline-flex;align-items:center;gap:10px;min-width:0}
+.dshp-menuIcon{width:15px;height:15px;display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--dsw-alias-label-primary);opacity:.82}
+.dshp-menuCheck{width:15px;height:15px;display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--dsw-alias-label-primary)}
 `
 
     /** Normalize a raw providers dict from config snapshot. */
@@ -575,6 +664,137 @@ window.__ModuleLoader__.load({
         h('ellipse', { cx: 8, cy: 8, rx: 3, ry: 6 }))
     }
 
+    function CheckIcon({ size = 11 }) {
+      return h('svg', {
+        width: size, height: size, viewBox: '0 0 12 12', fill: 'none',
+        stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round', strokeLinejoin: 'round',
+        'aria-hidden': true, focusable: false,
+      }, h('path', { d: 'M2.2 6.3 4.8 8.9 9.8 3.3' }))
+    }
+
+    function ChevronIcon({ size = 12, up = false }) {
+      return h('svg', {
+        width: size, height: size, viewBox: '0 0 12 12', fill: 'none',
+        stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round',
+        style: up ? { transform: 'rotate(180deg)' } : undefined,
+        'aria-hidden': true, focusable: false,
+      }, h('path', { d: 'M3 4.5 6 7.5 9 4.5' }))
+    }
+
+    function PulseIcon({ size = 12 }) {
+      return h('svg', {
+        width: size, height: size, viewBox: '0 0 14 14', fill: 'none',
+        stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round',
+        'aria-hidden': true, focusable: false,
+      }, h('path', { d: 'M1.5 7h2.3l1.7-4 2.5 8 1.7-4h2.8' }))
+    }
+
+    function RefreshIcon({ size = 12 }) {
+      return h('svg', {
+        width: size, height: size, viewBox: '0 0 14 14', fill: 'none',
+        stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round',
+        'aria-hidden': true, focusable: false,
+      },
+        h('path', { d: 'M11.8 7a4.8 4.8 0 1 1-1.2-3.2' }),
+        h('path', { d: 'M11.8 2.4v2.3H9.5' }))
+    }
+
+    /** Custom frosted-glass dropdown positioned with fixed viewport coordinates (never clipped). */
+    function TargetDropdown({ value, disabled, t, onChange }) {
+      const [open, setOpen] = React.useState(false)
+      const [pos, setPos] = React.useState(null)
+      const trigger = React.useRef(null)
+      const menu = React.useRef(null)
+      const current = TEST_TARGETS.find((item) => item.id === value) ?? TEST_TARGETS[0]
+      const currentLabel = current.label || t('testTargetCustom')
+
+      React.useEffect(() => {
+        if (!open) return undefined
+        const onPointerDown = (event) => {
+          if (trigger.current?.contains(event.target) || menu.current?.contains(event.target)) return
+          setOpen(false)
+        }
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') return
+          event.preventDefault()
+          event.stopPropagation()
+          setOpen(false)
+        }
+        const close = () => setOpen(false)
+        document.addEventListener('pointerdown', onPointerDown, true)
+        document.addEventListener('keydown', onKeyDown, true)
+        window.addEventListener('resize', close)
+        window.addEventListener('scroll', close, true)
+        return () => {
+          document.removeEventListener('pointerdown', onPointerDown, true)
+          document.removeEventListener('keydown', onKeyDown, true)
+          window.removeEventListener('resize', close)
+          window.removeEventListener('scroll', close, true)
+        }
+      }, [open])
+
+      const toggle = () => {
+        if (open) {
+          setOpen(false)
+          return
+        }
+        const rect = trigger.current?.getBoundingClientRect()
+        if (!rect) return
+        const menuHeight = 250
+        const spaceBelow = window.innerHeight - rect.bottom
+        const openUp = spaceBelow < menuHeight && rect.top > spaceBelow
+        setPos(openUp
+          ? { right: Math.max(8, Math.round(window.innerWidth - rect.right)), bottom: Math.round(window.innerHeight - rect.top + 6) }
+          : { right: Math.max(8, Math.round(window.innerWidth - rect.right)), top: Math.round(rect.bottom + 6) })
+        setOpen(true)
+      }
+
+      return h('div', { className: 'dshp-dd' },
+        h('button', {
+          ref: trigger,
+          type: 'button',
+          className: 'dshp-ddTrigger',
+          'aria-haspopup': 'listbox',
+          'aria-expanded': open,
+          'aria-label': t('testConnection'),
+          disabled,
+          onMouseDown: (e) => e.preventDefault(),
+          onClick: toggle,
+        },
+          h('span', null, currentLabel),
+          h(ChevronIcon, { size: 11, up: open })),
+        open && pos && h('div', {
+          ref: menu,
+          className: 'dshp-ddMenu',
+          role: 'listbox',
+          style: {
+            right: `${pos.right}px`,
+            ...(pos.top !== undefined ? { top: `${pos.top}px` } : { bottom: `${pos.bottom}px` }),
+          },
+        },
+          TEST_TARGETS.map((item) => {
+            const active = item.id === value
+            return h('button', {
+              key: item.id,
+              type: 'button',
+              role: 'option',
+              'aria-selected': active,
+              className: 'dshp-ddItem',
+              'data-active': active ? 'true' : undefined,
+              onMouseDown: (e) => e.preventDefault(),
+              onClick: () => {
+                setOpen(false)
+                onChange(item.id)
+              },
+            },
+              h('span', { className: 'dshp-ddItemMain' },
+                h('span', { className: 'dshp-ddItemTitle' }, item.label || t('testTargetCustom')),
+                item.host && h('span', { className: 'dshp-ddHost' }, item.host)),
+              h('span', { className: 'dshp-ddCheck', 'aria-hidden': true },
+                active && h(CheckIcon, { size: 13 })))
+          })))
+    }
+
     /** Determine the sidebar globe dot visual state from real Host routing. */
     function quickDotState(mode, status, restartMessage) {
       if (restartMessage) return 'restart'
@@ -642,6 +862,10 @@ window.__ModuleLoader__.load({
       const [provErrors, setProvErrors] = React.useState(() => ({}))
       const [extraProvIds, setExtraProvIds] = React.useState(() => [])
       const [newProvId, setNewProvId] = React.useState('')
+      const [provSuggestOpen, setProvSuggestOpen] = React.useState(false)
+      const [provSuggestPos, setProvSuggestPos] = React.useState(null)
+      const provInputRef = React.useRef(null)
+      const provMenuRef = React.useRef(null)
       const [saving, setSaving] = React.useState(false)
       const [error, setError] = React.useState('')
       const [globalTesting, setGlobalTesting] = React.useState(false)
@@ -1075,12 +1299,58 @@ window.__ModuleLoader__.load({
         }
       }
 
-      const addCustomProvider = () => {
-        const id = newProvId.trim()
+      const addCustomProvider = (explicitId) => {
+        const id = String(explicitId ?? newProvId).trim()
         if (!id) return
         setExtraProvIds((before) => (before.includes(id) ? before : [...before, id]))
         setNewProvId('')
+        setProvSuggestOpen(false)
       }
+
+      const openProvSuggestions = () => {
+        const rect = provInputRef.current?.getBoundingClientRect()
+        if (!rect) return
+        const menuHeight = 248
+        const spaceBelow = window.innerHeight - rect.bottom
+        const openUp = spaceBelow < menuHeight && rect.top > spaceBelow
+        setProvSuggestPos({
+          left: Math.round(rect.left),
+          width: Math.max(220, Math.round(rect.width)),
+          ...(openUp
+            ? { bottom: Math.round(window.innerHeight - rect.top + 6) }
+            : { top: Math.round(rect.bottom + 6) }),
+        })
+        setProvSuggestOpen(true)
+      }
+
+      React.useEffect(() => {
+        if (!provSuggestOpen) return undefined
+        const onPointerDown = (event) => {
+          if (provInputRef.current?.contains(event.target) || provMenuRef.current?.contains(event.target)) return
+          setProvSuggestOpen(false)
+        }
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') return
+          event.preventDefault()
+          event.stopPropagation()
+          setProvSuggestOpen(false)
+        }
+        const close = () => setProvSuggestOpen(false)
+        const onScroll = (event) => {
+          if (provMenuRef.current?.contains(event.target)) return
+          setProvSuggestOpen(false)
+        }
+        document.addEventListener('pointerdown', onPointerDown, true)
+        document.addEventListener('keydown', onKeyDown, true)
+        window.addEventListener('resize', close)
+        window.addEventListener('scroll', onScroll, true)
+        return () => {
+          document.removeEventListener('pointerdown', onPointerDown, true)
+          document.removeEventListener('keydown', onKeyDown, true)
+          window.removeEventListener('resize', close)
+          window.removeEventListener('scroll', onScroll, true)
+        }
+      }, [provSuggestOpen])
 
       const removeCustomProvider = (id) => {
         setExtraProvIds((before) => before.filter((item) => item !== id))
@@ -1114,11 +1384,28 @@ window.__ModuleLoader__.load({
 
       if (snapshot.status === 'unavailable') return null
 
-      const field = (labelText, control) => h('label', { className: 'dshp-field' },
-        h('span', { className: 'dshp-fieldLabel' }, labelText), control)
+      const field = (labelText, control, subText) => h('label', { className: 'dshp-field' },
+        h('span', { className: 'dshp-fieldHead' },
+          h('span', { className: 'dshp-fieldLabel' }, labelText),
+          subText && h('span', { className: 'dshp-fieldSub' }, subText)),
+        control)
 
-      const checkbox = (checked, disabled, onChange, text, title) => h('label', { className: 'dshp-check', title },
-        h('input', { type: 'checkbox', checked, disabled, onChange }), h('span', null, text))
+      const checkbox = (checked, disabled, onChange, text, title) => h('label', {
+        className: 'dshp-check',
+        title,
+        'data-checked': checked ? 'true' : undefined,
+        'data-disabled': disabled ? 'true' : undefined,
+      },
+        h('input', {
+          type: 'checkbox',
+          className: 'dshp-checkNative',
+          checked,
+          disabled,
+          onChange,
+        }),
+        h('span', { className: 'dshp-checkBox', 'aria-hidden': true },
+          checked && h(CheckIcon, { size: 10 })),
+        h('span', null, text))
 
       const detectedSysEndpoint = route.status?.detectedSystemProxy?.endpoint
       const usableSysEndpoint = detectedSysEndpoint && !detectedSysEndpoint.includes('***@') ? detectedSysEndpoint : ''
@@ -1127,25 +1414,24 @@ window.__ModuleLoader__.load({
       const renderProxyChips = (onPick) => {
         if (!usableSysEndpoint && savedPresets.length === 0) return null
         return h('div', { className: 'dshp-chips' },
-          usableSysEndpoint && h('span', { className: 'dshp-chipGroup' },
+          usableSysEndpoint && h('button', {
+            type: 'button',
+            className: 'dshp-token dshp-tokenBtn dshp-tokenSys',
+            disabled: !writable || saving,
+            onMouseDown: (e) => e.preventDefault(),
+            onClick: () => onPick(usableSysEndpoint),
+          }, `${t('useSystemProxy')} (${shortProxyLabel(usableSysEndpoint)})`),
+          savedPresets.map((preset) => h('span', { key: preset, className: 'dshp-token' },
             h('button', {
               type: 'button',
-              className: 'dshp-chip dshp-chipSys',
-              disabled: !writable || saving,
-              onMouseDown: (e) => e.preventDefault(),
-              onClick: () => onPick(usableSysEndpoint),
-            }, `${t('useSystemProxy')} (${shortProxyLabel(usableSysEndpoint)})`)),
-          savedPresets.map((preset) => h('span', { key: preset, className: 'dshp-chipGroup' },
-            h('button', {
-              type: 'button',
-              className: 'dshp-chip',
+              className: 'dshp-tokenBtn',
               disabled: !writable || saving,
               onMouseDown: (e) => e.preventDefault(),
               onClick: () => onPick(preset),
             }, shortProxyLabel(preset)),
             h('button', {
               type: 'button',
-              className: 'dshp-chipDel',
+              className: 'dshp-tokenDel',
               title: t('removePreset'),
               'aria-label': `${t('removePreset')} ${shortProxyLabel(preset)}`,
               disabled: !writable || saving,
@@ -1189,29 +1475,29 @@ window.__ModuleLoader__.load({
           !enabled && h('div', { className: 'dshp-hint' },
             t(isLoopback ? 'rangeLoopbackDisabled' : 'rangeLanDisabled')),
           h('div', { className: 'dshp-chips' },
-            activeRules.map((rule) => h('span', { key: rule, className: 'dshp-chipGroup' },
-              h('span', { className: 'dshp-rangeChipText' }, rule),
+            activeRules.map((rule) => h('span', { key: rule, className: 'dshp-token' },
+              h('span', { className: 'dshp-tokenText' }, rule),
               h('button', {
                 type: 'button',
-                className: 'dshp-chipDel',
+                className: 'dshp-tokenDel',
                 title: `${t('rangeRemoveRule')} ${rule}`,
                 'aria-label': `${t('rangeRemoveRule')} ${rule}`,
                 disabled: !writable || saving,
                 onClick: () => void removeRangeRule(kind, rule),
               }, '×'))),
-            missingSuggestions.map((item) => h('span', { key: `add-${item}`, className: 'dshp-chipGroup' },
-              h('button', {
-                type: 'button',
-                className: 'dshp-chip dshp-chipSys',
-                disabled: !writable || saving,
-                onClick: () => void addRangeRules(kind, item),
-              }, `+ ${item}`)))),
+            missingSuggestions.map((item) => h('button', {
+              key: `add-${item}`,
+              type: 'button',
+              className: 'dshp-suggestToken',
+              disabled: !writable || saving,
+              onClick: () => void addRangeRules(kind, item),
+            }, `+ ${item}`))),
           h('div', { className: 'dshp-addRow' },
             h('input', {
-              className: 'dshp-input dshp-inputSm',
+              className: 'dshp-input dshp-inputSm dshp-inputMono',
               type: 'text',
               value: inputValue,
-              placeholder: t('rangeAddPlaceholder'),
+              placeholder: t(isLoopback ? 'loopbackAddPlaceholder' : 'lanAddPlaceholder'),
               spellCheck: false,
               autoComplete: 'off',
               disabled: !writable || saving,
@@ -1243,190 +1529,257 @@ window.__ModuleLoader__.load({
       }
       const visibleProviders = [...visibleMap.values()]
       const suggestions = available.filter((entry) => !visibleMap.has(entry.id))
+      const provQuery = newProvId.trim().toLowerCase()
+      const filteredSuggestions = provQuery
+        ? suggestions.filter((entry) => entry.id.toLowerCase().includes(provQuery)
+          || String(entry.name || '').toLowerCase().includes(provQuery))
+        : suggestions
       const appliedProviders = route.status?.providers ?? {}
-      const datalistId = 'dshp-provider-suggestions'
 
       const heading = asGroup ? t('modeLabel') : t('title')
       const restartMessage = getRestartMessage(t, route.status)
+      const globalDotState = quickDotState(draft.mode, route.status, '')
+      const globalStateText = globalDotState === 'active'
+        ? t('statusBadgeActive')
+        : globalDotState === 'error'
+          ? t('statusBadgeError')
+          : t('statusBadgeDirect')
+      const activeOverrideCount = Object.keys(provDrafts).length
+      const status = route.status
+      const telemetryPrimary = route.loading
+        ? t('loading')
+        : !status
+          ? t('statusUnavailable')
+          : status.mode === 'direct' && status.code === 'direct'
+            ? t('directSummary')
+            : [
+                status.source && status.source !== 'none' ? label(t, 'source', status.source) : (t(status.mode) || status.mode),
+                status.code !== 'applied' ? label(t, 'code', status.code) : '',
+              ].filter(Boolean).join(' · ')
+      const telemetryEndpoint = !route.loading && status && status.route !== 'direct'
+        ? `${status.route === 'socks5' ? 'SOCKS5' : 'HTTP'} · ${shortProxyLabel(status.httpEndpoint || status.httpsEndpoint) || '—'}`
+        : ''
+      const telemetryFlags = !route.loading && status && status.route !== 'direct'
+        ? [
+            `${status.noProxyCount} ${t('bypassCountLabel')}`,
+            !status.bypassLoopback ? t('statusLoopbackOff') : '',
+            status.bypassLan ? t('statusLanDirect') : '',
+          ].filter(Boolean).join(' · ')
+        : ''
 
       return h('div', { className: asGroup ? 'dshp-row' : 'dshp-row dshp-row-legacy' },
         restartMessage && h('div', { className: 'dshp-restartBanner', role: 'status' },
           `⚠ ${restartMessage}`),
 
-        h('div', { className: 'dshp-head' },
-          h('div', { className: 'dshp-text' },
-            h('div', { className: 'dshp-title' }, heading),
+        h('div', { className: 'dshp-card' },
+          h('div', { className: 'dshp-headWrap' },
+            h('div', { className: 'dshp-head' },
+              h('div', { className: 'dshp-titleRow' },
+                h('div', { className: 'dshp-title' }, heading),
+                !route.loading && h('span', { className: 'dshp-badge', 'data-state': globalDotState },
+                  h('span', { className: 'dshp-dot', 'data-state': globalDotState }),
+                  globalStateText)),
+              h('div', { className: 'dshp-seg', role: 'group', 'aria-label': heading },
+                MODES.map((mode) => h('button', {
+                  key: mode,
+                  type: 'button',
+                  className: 'dshp-segBtn',
+                  'data-active': draft.mode === mode ? 'true' : undefined,
+                  'aria-pressed': draft.mode === mode,
+                  disabled: !writable || saving,
+                  onClick: () => changeMode(mode),
+                }, t(mode))))),
             h('div', { className: 'dshp-hint' }, t('description'))),
-          h('div', { className: 'dshp-seg', role: 'group', 'aria-label': heading },
-            MODES.map((mode) => h('button', {
-              key: mode,
-              type: 'button',
-              className: 'dshp-segBtn',
-              'data-active': draft.mode === mode ? 'true' : undefined,
-              'aria-pressed': draft.mode === mode,
-              disabled: !writable || saving,
-              onClick: () => changeMode(mode),
-            }, t(mode))))),
 
-        draft.mode !== 'direct' && h('div', { className: 'dshp-form' },
-          draft.mode === 'manual' && h('div', { className: 'dshp-field' },
-            h('span', { className: 'dshp-fieldLabel' }, t('proxy')),
-            h('div', { className: 'dshp-inputRow' },
-              h('input', {
-                className: 'dshp-input',
-                type: 'text',
-                value: draft.proxy,
-                placeholder: t('placeholder'),
+          draft.mode !== 'direct' && h('div', { className: 'dshp-form' },
+            draft.mode === 'manual' && h('div', { className: 'dshp-field' },
+              h('span', { className: 'dshp-fieldLabel' }, t('proxy')),
+              h('div', { className: 'dshp-inputRow' },
+                h('input', {
+                  className: 'dshp-input',
+                  type: 'text',
+                  value: draft.proxy,
+                  placeholder: t('placeholder'),
+                  spellCheck: false,
+                  autoComplete: 'off',
+                  disabled: !writable || saving,
+                  onChange: (event) => {
+                    setDraft((before) => ({ ...before, proxy: event.target.value }))
+                    setDirty(true)
+                    setError('')
+                  },
+                  onKeyDown: (event) => {
+                    if (event.key !== 'Enter') return
+                    event.preventDefault()
+                    void commitManual()
+                  },
+                  onBlur: () => void commitManual(),
+                }),
+                canSavePreset(draft.proxy) && h('button', {
+                  type: 'button',
+                  className: 'dshp-btn',
+                  disabled: saving,
+                  onMouseDown: (e) => e.preventDefault(),
+                  onClick: () => void savePreset(draft.proxy),
+                }, t('savePreset'))),
+              renderProxyChips((picked) => void commitManual(picked))),
+            field(
+              draft.mode === 'system' ? t('bypassSystem') : t('bypass'),
+              h('textarea', {
+                className: 'dshp-textarea',
+                rows: 3,
+                value: draft.noProxy,
+                placeholder: t('bypassPlaceholder'),
                 spellCheck: false,
-                autoComplete: 'off',
                 disabled: !writable || saving,
                 onChange: (event) => {
-                  setDraft((before) => ({ ...before, proxy: event.target.value }))
+                  setDraft((before) => ({ ...before, noProxy: event.target.value }))
                   setDirty(true)
                   setError('')
                 },
-                onKeyDown: (event) => {
-                  if (event.key !== 'Enter') return
-                  event.preventDefault()
-                  void commitManual()
-                },
-                onBlur: () => void commitManual(),
+                onBlur: commitNoProxy,
               }),
-              canSavePreset(draft.proxy) && h('button', {
+              draft.mode === 'system' ? t('bypassSystemHint') : t('bypassHint'),
+            )),
+
+          h('div', { className: 'dshp-checks' },
+            draft.mode !== 'direct' && checkbox(draft.exportEnv, !writable || saving, (event) => {
+              toggleFlag('exportEnv', event.target.checked)
+            }, t('exportEnv')),
+            checkbox(draft.bypassLoopback, !writable || saving, (event) => {
+              toggleFlag('bypassLoopback', event.target.checked)
+            }, t('bypassLoopback')),
+            checkbox(draft.bypassLan, !writable || saving, (event) => {
+              toggleFlag('bypassLan', event.target.checked)
+            }, t('bypassLan'), t('bypassLanTitle')),
+            h('button', {
+              type: 'button',
+              className: 'dshp-pillBtn dshp-rangeToggle',
+              'aria-expanded': rangesOpen,
+              onClick: () => setRangesOpen((before) => !before),
+            },
+              t(hasCustomRanges ? 'customizeRangesModified' : 'customizeRanges'),
+              h(ChevronIcon, { size: 12, up: rangesOpen }))),
+
+          rangesOpen && h('div', { className: 'dshp-rangePanel' },
+            renderRangeEditor('loopback'),
+            renderRangeEditor('lan')),
+
+          h('div', { className: 'dshp-telemetry' },
+            h('div', { className: 'dshp-telemetryLeft', title: `${t('statusTitle')}: ${routeSummary(t, status)}` },
+              h('div', { className: 'dshp-telemetryRow' },
+                h('span', { className: 'dshp-dot', 'data-state': globalDotState }),
+                h('span', { className: 'dshp-telemetryMain' }, telemetryPrimary),
+                telemetryEndpoint && h('span', { className: 'dshp-monoPill' }, telemetryEndpoint)),
+              telemetryFlags && h('div', { className: 'dshp-metaMuted' }, telemetryFlags)),
+            h('span', { className: 'dshp-statusActions' },
+              h(TargetDropdown, {
+                value: testTargetId,
+                disabled: globalTesting || saving,
+                t,
+                onChange: (nextId) => {
+                  setTestTargetId(nextId)
+                  setGlobalTestResult(null)
+                },
+              }),
+              h('button', {
                 type: 'button',
-                className: 'dshp-btn',
-                disabled: saving,
+                className: 'dshp-pillBtn',
+                disabled: globalTesting || saving,
                 onMouseDown: (e) => e.preventDefault(),
-                onClick: () => void savePreset(draft.proxy),
-              }, t('savePreset'))),
-            renderProxyChips((picked) => void commitManual(picked))),
-          field(draft.mode === 'system' ? t('bypassSystem') : t('bypass'), h('textarea', {
-            className: 'dshp-textarea',
-            rows: 3,
-            value: draft.noProxy,
-            placeholder: t('bypassPlaceholder'),
-            spellCheck: false,
-            disabled: !writable || saving,
-            onChange: (event) => {
-              setDraft((before) => ({ ...before, noProxy: event.target.value }))
-              setDirty(true)
-              setError('')
-            },
-            onBlur: commitNoProxy,
-          }))),
-
-        h('div', { className: 'dshp-checks' },
-          draft.mode !== 'direct' && checkbox(draft.exportEnv, !writable || saving, (event) => {
-            toggleFlag('exportEnv', event.target.checked)
-          }, t('exportEnv')),
-          checkbox(draft.bypassLoopback, !writable || saving, (event) => {
-            toggleFlag('bypassLoopback', event.target.checked)
-          }, t('bypassLoopback')),
-          checkbox(draft.bypassLan, !writable || saving, (event) => {
-            toggleFlag('bypassLan', event.target.checked)
-          }, t('bypassLan'), t('bypassLanTitle')),
-          h('button', {
-            type: 'button',
-            className: 'dshp-linkBtn',
-            'aria-expanded': rangesOpen,
-            onClick: () => setRangesOpen((before) => !before),
-          }, `${t(hasCustomRanges ? 'customizeRangesModified' : 'customizeRanges')} ${rangesOpen ? '▴' : '▾'}`)),
-
-        rangesOpen && h('div', { className: 'dshp-rangePanel' },
-          renderRangeEditor('loopback'),
-          renderRangeEditor('lan')),
-
-        h('div', { className: 'dshp-status' },
-          h('span', { className: 'dshp-statusText' },
-            `${t('statusTitle')}: ${route.loading ? t('loading') : routeSummary(t, route.status)}`),
-          h('span', { className: 'dshp-statusActions' },
-            h('select', {
-              className: 'dshp-select',
-              'aria-label': t('testConnection'),
-              value: testTargetId,
-              disabled: globalTesting || saving,
-              onChange: (event) => {
-                setTestTargetId(event.target.value)
-                setGlobalTestResult(null)
+                onClick: () => void runProbe(''),
               },
-            }, TEST_TARGETS.map((item) => h('option', { key: item.id, value: item.id },
-              item.label || t('testTargetCustom')))),
-            h('button', {
-              type: 'button',
-              className: 'dshp-linkBtn',
+                h(PulseIcon, { size: 12 }),
+                globalTesting ? t('testing') : t('testConnection')),
+              h('button', {
+                type: 'button',
+                className: 'dshp-pillBtn dshp-pillBtnGhost',
+                disabled: route.loading,
+                title: t('refresh'),
+                onClick: () => void route.refresh(true),
+              },
+                h(RefreshIcon, { size: 12 }),
+                t('refresh')))),
+
+          testTargetId === 'custom' && h('div', { className: 'dshp-testCustomRow' },
+            h('input', {
+              className: 'dshp-input dshp-inputSm',
+              type: 'text',
+              value: customTestUrl,
+              placeholder: t('testCustomPlaceholder'),
+              spellCheck: false,
+              autoComplete: 'off',
               disabled: globalTesting || saving,
-              onMouseDown: (e) => e.preventDefault(),
-              onClick: () => void runProbe(''),
-            }, globalTesting ? t('testing') : t('testConnection')),
-            h('button', {
-              type: 'button',
-              className: 'dshp-linkBtn',
-              disabled: route.loading,
-              onClick: () => void route.refresh(true),
-            }, t('refresh')))),
+              onChange: (event) => setCustomTestUrl(event.target.value),
+              onKeyDown: (event) => {
+                if (event.key !== 'Enter') return
+                event.preventDefault()
+                void runProbe('')
+              },
+            })),
 
-        testTargetId === 'custom' && h('div', { className: 'dshp-testCustomRow' },
-          h('input', {
-            className: 'dshp-input dshp-inputSm',
-            type: 'text',
-            value: customTestUrl,
-            placeholder: t('testCustomPlaceholder'),
-            spellCheck: false,
-            autoComplete: 'off',
-            disabled: globalTesting || saving,
-            onChange: (event) => setCustomTestUrl(event.target.value),
-            onKeyDown: (event) => {
-              if (event.key !== 'Enter') return
-              event.preventDefault()
-              void runProbe('')
-            },
-          })),
-
-        globalTestResult && h('div', {
-          className: `dshp-testRes ${globalTestResult.ok ? 'dshp-testOk' : 'dshp-testErr'}`,
-          role: 'status',
-        }, formatTestResult(t, globalTestResult)),
-
-        h('div', { className: 'dshp-divider' }),
+          globalTestResult && h('div', {
+            className: `dshp-testRes ${globalTestResult.ok ? 'dshp-testOk' : 'dshp-testErr'}`,
+            role: 'status',
+          }, formatTestResult(t, globalTestResult))),
 
         h('div', { className: 'dshp-section' },
           h('div', { className: 'dshp-sectionHead' },
             h('div', { className: 'dshp-text' },
-              h('div', { className: 'dshp-title' }, t('providersTitle')),
+              h('div', { className: 'dshp-titleRow' },
+                h('div', { className: 'dshp-title' }, t('providersTitle')),
+                activeOverrideCount > 0 && h('span', { className: 'dshp-badge' },
+                  `${activeOverrideCount} ${t('quickOverrides')}`)),
               h('div', { className: 'dshp-hint' }, t('providersHint'))),
             visibleProviders.length > 0 && h('button', {
               type: 'button',
-              className: 'dshp-linkBtn',
+              className: 'dshp-pillBtn',
               disabled: testingAll || saving,
               onMouseDown: (e) => e.preventDefault(),
               onClick: () => void runProbeAll(visibleProviders),
-            }, testingAll ? t('testing') : t('testAll'))),
+            },
+              h(PulseIcon, { size: 12 }),
+              testingAll ? t('testing') : t('testAll'))),
 
           visibleProviders.length === 0
             ? h('div', { className: 'dshp-hint' }, t('providersEmpty'))
-            : h('div', { className: 'dshp-provList' },
+            : h('div', { className: 'dshp-provGroup' },
               visibleProviders.map((provider) => {
                 const entry = provDrafts[provider.id] ?? { mode: 'inherit', proxy: '' }
                 const isOverridden = entry.mode !== 'inherit' || expandedProvs.has(provider.id)
                 const activeMode = entry.mode === 'inherit' ? (draft.mode === 'direct' ? 'manual' : 'direct') : entry.mode
+                const appliedProv = appliedProviders[provider.id]
+                const provDotState = !isOverridden
+                  ? 'direct'
+                  : !appliedProv
+                    ? 'warn'
+                    : appliedProv.code === 'applied' || appliedProv.code === 'direct'
+                      ? 'active'
+                      : 'error'
                 const rowStatus = isOverridden
-                  ? (providerStatusSummary(t, appliedProviders[provider.id]) || t('providerPendingUrl'))
+                  ? (providerStatusSummary(t, appliedProv) || t('providerPendingUrl'))
                   : `${t('providerInherit')} · ${t(draft.mode)}`
                 const rowError = provErrors[provider.id] || ''
                 const rowTest = provTestResults[provider.id] || null
                 const isRowTesting = Boolean(provTesting[provider.id])
                 const showId = provider.name !== provider.id
-                return h('div', { key: provider.id, className: 'dshp-provRow' },
+                return h('div', {
+                  key: provider.id,
+                  className: 'dshp-provRow',
+                  'data-custom': isOverridden ? 'true' : undefined,
+                },
                   h('div', { className: 'dshp-provHead' },
                     h('div', { className: 'dshp-provInfo' },
                       h('div', { className: 'dshp-provTitleLine' },
                         h('span', { className: 'dshp-provName' }, provider.name),
                         showId && h('span', { className: 'dshp-provId' }, provider.id)),
-                      rowStatus && h('div', { className: 'dshp-provMeta' }, rowStatus)),
+                      rowStatus && h('div', { className: 'dshp-provMeta' },
+                        h('span', { className: 'dshp-dot', 'data-state': provDotState }),
+                        h('span', null, rowStatus))),
                     h('div', { className: 'dshp-provControls' },
                       h('button', {
                         type: 'button',
-                        className: 'dshp-linkBtn',
+                        className: 'dshp-pillBtn dshp-pillBtnGhost',
                         disabled: isRowTesting || saving,
                         onMouseDown: (e) => e.preventDefault(),
                         onClick: () => void runProbe(provider.id),
@@ -1518,28 +1871,57 @@ window.__ModuleLoader__.load({
 
           h('div', { className: 'dshp-addRow' },
             h('input', {
+              ref: provInputRef,
               className: 'dshp-input dshp-inputSm',
               type: 'text',
-              list: suggestions.length > 0 ? datalistId : undefined,
               value: newProvId,
               placeholder: t('providerPlaceholder'),
               spellCheck: false,
               autoComplete: 'off',
               disabled: !writable || saving,
-              onChange: (event) => setNewProvId(event.target.value),
+              onFocus: () => {
+                if (suggestions.length > 0) openProvSuggestions()
+              },
+              onClick: () => {
+                if (suggestions.length > 0) openProvSuggestions()
+              },
+              onChange: (event) => {
+                setNewProvId(event.target.value)
+                if (suggestions.length > 0) openProvSuggestions()
+              },
               onKeyDown: (event) => {
                 if (event.key !== 'Enter') return
                 event.preventDefault()
                 addCustomProvider()
               },
             }),
-            suggestions.length > 0 && h('datalist', { id: datalistId },
-              suggestions.map((entry) => h('option', { key: entry.id, value: entry.id }, entry.name))),
+            provSuggestOpen && provSuggestPos && filteredSuggestions.length > 0 && h('div', {
+              ref: provMenuRef,
+              className: 'dshp-ddMenu dshp-ddMenuScroll',
+              role: 'listbox',
+              style: {
+                left: `${provSuggestPos.left}px`,
+                width: `${provSuggestPos.width}px`,
+                ...(provSuggestPos.top !== undefined
+                  ? { top: `${provSuggestPos.top}px` }
+                  : { bottom: `${provSuggestPos.bottom}px` }),
+              },
+            }, filteredSuggestions.map((entry) => h('button', {
+              key: entry.id,
+              type: 'button',
+              role: 'option',
+              className: 'dshp-ddItem',
+              onMouseDown: (e) => e.preventDefault(),
+              onClick: () => addCustomProvider(entry.id),
+            },
+              h('span', { className: 'dshp-ddItemMain' },
+                h('span', { className: 'dshp-ddItemTitle' }, entry.name || entry.id),
+                entry.name && entry.name !== entry.id && h('span', { className: 'dshp-ddHost' }, entry.id))))),
             h('button', {
               type: 'button',
               className: 'dshp-btn',
               disabled: !writable || saving || !newProvId.trim(),
-              onClick: addCustomProvider,
+              onClick: () => addCustomProvider(),
             }, t('providerAdd')))),
 
         (error || (!snapshot.writable && ready)) && h('div', { className: 'dshp-error', role: 'alert' },
@@ -1706,10 +2088,16 @@ window.__ModuleLoader__.load({
         },
           restartMessage && h('div', { className: 'dshp-menuRestart', role: 'status' },
             `⚠ ${restartMessage}`),
-          h('div', { className: 'dshp-menuTitle' }, `${t('quickLabel')}${overrideNote}`),
-          h('div', {
-            className: `dshp-menuStatus${menuStatus.isError ? ' dshp-menuStatusErr' : ''}`,
-          }, menuStatus.text),
+          h('div', { className: 'dshp-menuHeader' },
+            h('div', { className: 'dshp-menuTitleRow' },
+              h('span', { className: 'dshp-menuTitle' }, t('quickLabel')),
+              overrideCount > 0 && h('span', { className: 'dshp-rangeBadge' }, `${overrideCount} ${t('quickOverrides')}`)),
+            h('div', {
+              className: `dshp-menuStatus${menuStatus.isError ? ' dshp-menuStatusErr' : ''}`,
+            },
+              h('span', { className: 'dshp-dot', 'data-state': dotState === 'restart' ? 'warn' : dotState }),
+              h('span', null, menuStatus.text))),
+          h('div', { className: 'dshp-menuSep' }),
           MODES.map((candidate) => h('button', {
             key: candidate,
             type: 'button',
@@ -1719,26 +2107,33 @@ window.__ModuleLoader__.load({
             'data-active': candidate === mode ? 'true' : undefined,
             onClick: () => void select(candidate),
           },
-            h('span', { className: 'dshp-menuCheck', 'aria-hidden': true }, candidate === mode ? '✓' : ''),
-            t(candidate))),
-          h('div', { className: 'dshp-menuDivider' }),
+            h('span', null, t(candidate)),
+            h('span', { className: 'dshp-menuCheck', 'aria-hidden': true },
+              candidate === mode && h(CheckIcon, { size: 13 })))),
+          h('div', { className: 'dshp-menuSep' }),
           h('button', {
             type: 'button',
             role: 'menuitem',
-            className: 'dshp-menuItem dshp-menuItemSub',
+            className: 'dshp-menuItem',
             disabled: menuTesting || saving,
             onClick: () => void runQuickTest(),
-          }, menuTesting ? t('testing') : t('menuTestConnection')),
+          },
+            h('span', { className: 'dshp-menuItemLeft' },
+              h('span', { className: 'dshp-menuIcon' }, h(PulseIcon, { size: 14 })),
+              h('span', null, menuTesting ? t('testing') : t('menuTestConnection')))),
           h('button', {
             type: 'button',
             role: 'menuitem',
-            className: 'dshp-menuItem dshp-menuItemSub',
+            className: 'dshp-menuItem',
             disabled: route.loading,
             onClick: () => {
               setMenuTestResult(null)
               void route.refresh(true)
             },
-          }, t('menuRefreshSystem')),
+          },
+            h('span', { className: 'dshp-menuItemLeft' },
+              h('span', { className: 'dshp-menuIcon' }, h(RefreshIcon, { size: 14 })),
+              h('span', null, t('menuRefreshSystem')))),
           menuTestResult && h('div', {
             className: `dshp-menuTestRes ${menuTestResult.ok ? 'dshp-testOk' : 'dshp-testErr'}`,
             role: 'status',
