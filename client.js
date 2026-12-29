@@ -13,7 +13,7 @@ window.__ModuleLoader__.load({
     const h = React.createElement
     const memo = typeof React.memo === 'function' ? React.memo : (comp) => comp
     const NS = 'dsh-proxy'
-    const CLIENT_VERSION = '0.4.2'
+    const CLIENT_VERSION = '0.4.3'
     const STATUS_PATH = 'api/dsh-proxy/status'
     const TEST_PATH = 'api/dsh-proxy/test'
     const EMPTY_LIST = []
@@ -154,6 +154,20 @@ window.__ModuleLoader__.load({
         proxyUnreachable: '代理端口不可达',
         networkOffline: '本机网络已断开',
         bypassCountLabel: '条绕过',
+        bypassListTitle: '当前生效绕过规则',
+        bypassListSystem: '系统代理自带',
+        bypassListCustom: '额外直连地址',
+        bypassListLoopback: '自定义本地回环',
+        bypassListLan: '自定义局域网',
+        bypassListEmpty: '当前没有绕过规则',
+        bypassListHide: '收起',
+        bypassListSummarySystem: '系统 {sys}',
+        bypassListSummaryCustom: '自定义 {custom}',
+        bypassListSummaryLoopback: '回环 {n}',
+        bypassListSummaryLan: '局域网 {n}',
+        bypassListExtraNote: '以下范围独立受下方开关控制：{flags}',
+        bypassFlagLoopback: '本地回环直连',
+        bypassFlagLan: '局域网直连',
         providersTitle: '按模型供应商覆盖',
         providersHint: '默认跟随全局代理，开启「单独配置」可独立指定路由。',
         providersEmpty: '未检测到已启用的模型供应商，可在下方手动输入供应商 ID 添加。',
@@ -296,6 +310,20 @@ window.__ModuleLoader__.load({
         proxyUnreachable: 'proxy port unreachable',
         networkOffline: 'Network disconnected',
         bypassCountLabel: 'bypass',
+        bypassListTitle: 'Active bypass rules',
+        bypassListSystem: 'From system proxy',
+        bypassListCustom: 'Custom bypass hosts',
+        bypassListLoopback: 'Custom loopback range',
+        bypassListLan: 'Custom LAN range',
+        bypassListEmpty: 'No bypass rules active',
+        bypassListHide: 'Hide',
+        bypassListSummarySystem: 'system {sys}',
+        bypassListSummaryCustom: 'custom {custom}',
+        bypassListSummaryLoopback: 'loopback {n}',
+        bypassListSummaryLan: 'LAN {n}',
+        bypassListExtraNote: 'Also active via toggles below: {flags}',
+        bypassFlagLoopback: 'loopback direct',
+        bypassFlagLan: 'LAN direct',
         providersTitle: 'Per-provider overrides',
         providersHint: 'Follows global proxy by default. Toggle Custom to override.',
         providersEmpty: 'No active model providers detected. Enter a provider ID below to add one.',
@@ -380,6 +408,11 @@ window.__ModuleLoader__.load({
 .dshp-statusStrip{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;padding:9px 12px;border-radius:12px;border:1px solid var(--dshp-hairline);background:var(--dshp-fill-subtle);flex-wrap:wrap}
 .dshp-statusMain{display:flex;align-items:center;gap:8px;min-width:0;flex:1;flex-wrap:wrap}
 .dshp-statusMeta{font-size:12px;color:var(--dsw-alias-label-secondary);line-height:18px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dshp-bypassBtn{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:7px;border:1px solid var(--dshp-hairline);background:var(--dshp-fill-control);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;font-weight:500;line-height:17px;font-variant-numeric:tabular-nums;cursor:pointer;white-space:nowrap;transition:background-color .14s ease,border-color .14s ease}
+.dshp-bypassBtn:hover,.dshp-bypassBtn[aria-expanded="true"]{background:var(--dshp-fill-hover);border-color:var(--dshp-hairline-strong)}
+.dshp-bypassBtn:focus-visible{outline:2px solid var(--dsw-alias-label-primary);outline-offset:2px}
+.dshp-ruleChip{display:inline-flex;align-items:center;padding:2px 8px;border-radius:7px;border:1px solid var(--dshp-hairline);background:var(--dshp-glass-bg);font-family:var(--dshp-font-mono);font-size:12px;line-height:18px;color:var(--dsw-alias-label-primary)}
+.dshp-ruleGroupLabel{font-size:12px;font-weight:500;color:var(--dsw-alias-label-secondary);line-height:17px}
 .dshp-testBar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .dshp-testBarLeft{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap}
 .dshp-testBarRight{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
@@ -1386,6 +1419,7 @@ window.__ModuleLoader__.load({
       const [testTargetId, setTestTargetId] = React.useState('gstatic')
       const [customTestUrl, setCustomTestUrl] = React.useState('')
       const [rangesOpen, setRangesOpen] = React.useState(false)
+      const [bypassListOpen, setBypassListOpen] = React.useState(false)
       const [newLoopbackRule, setNewLoopbackRule] = React.useState('')
       const [newLanRule, setNewLanRule] = React.useState('')
       const [exitSourcesOpen, setExitSourcesOpen] = React.useState(false)
@@ -2367,13 +2401,59 @@ window.__ModuleLoader__.load({
       const telemetryEndpoint = !route.loading && status && status.route !== 'direct'
         ? `${status.route === 'socks5' ? 'SOCKS5' : 'HTTP'} · ${shortProxyLabel(status.httpEndpoint || status.httpsEndpoint) || '—'}`
         : ''
-      const telemetryFlags = !route.loading && status && status.route !== 'direct'
+      const activeNoProxyList = !route.loading && status && status.route !== 'direct'
+        ? (Array.isArray(status.noProxy) ? status.noProxy : splitRules(draft.noProxy))
+        : []
+      const systemNoProxyList = !route.loading && status && status.route !== 'direct' && Array.isArray(status.systemNoProxy)
+        ? status.systemNoProxy
+        : []
+      const systemNoProxySet = new Set(systemNoProxyList)
+      const customNoProxyList = activeNoProxyList.filter((rule) => !systemNoProxySet.has(rule))
+      const activeCustomLoopback = !route.loading && status && status.route !== 'direct' && Array.isArray(status.activeLoopbackRules)
+        ? status.activeLoopbackRules
+        : []
+      const activeCustomLan = !route.loading && status && status.route !== 'direct' && Array.isArray(status.activeLanRules)
+        ? status.activeLanRules
+        : []
+      const bypassGroupCount = [systemNoProxyList, customNoProxyList, activeCustomLoopback, activeCustomLan]
+        .filter((list) => list.length > 0).length
+      const totalUniqueBypass = new Set([
+        ...activeNoProxyList,
+        ...activeCustomLoopback,
+        ...activeCustomLan,
+      ]).size
+      const noProxyDisplayCount = !route.loading && status && status.route !== 'direct'
+        ? (totalUniqueBypass > 0 ? totalUniqueBypass : (typeof status.noProxyCount === 'number' ? status.noProxyCount : 0))
+        : 0
+      const extraTelemetryFlags = !route.loading && status && status.route !== 'direct'
         ? [
-            `${status.noProxyCount} ${t('bypassCountLabel')}`,
             !status.bypassLoopback ? t('statusLoopbackOff') : '',
             status.bypassLan ? t('statusLanDirect') : '',
           ].filter(Boolean).join(' · ')
         : ''
+      const activeBypassExtras = !route.loading && status && status.route !== 'direct'
+        ? [
+            status.bypassLoopback && activeCustomLoopback.length === 0 ? t('bypassFlagLoopback') : '',
+            status.bypassLan && activeCustomLan.length === 0 ? t('bypassFlagLan') : '',
+          ].filter(Boolean)
+        : []
+      const canExpandBypass = !route.loading && status && status.route !== 'direct' && totalUniqueBypass > 0
+      const bypassSummaryParts = []
+      if (systemNoProxyList.length > 0) {
+        bypassSummaryParts.push(t('bypassListSummarySystem').replace('{sys}', String(systemNoProxyList.length)))
+      }
+      if (customNoProxyList.length > 0) {
+        bypassSummaryParts.push(t('bypassListSummaryCustom').replace('{custom}', String(customNoProxyList.length)))
+      }
+      if (activeCustomLoopback.length > 0) {
+        bypassSummaryParts.push(t('bypassListSummaryLoopback').replace('{n}', String(activeCustomLoopback.length)))
+      }
+      if (activeCustomLan.length > 0) {
+        bypassSummaryParts.push(t('bypassListSummaryLan').replace('{n}', String(activeCustomLan.length)))
+      }
+      const bypassBadgeText = bypassSummaryParts.length > 0
+        ? bypassSummaryParts.join(' · ')
+        : `${noProxyDisplayCount} ${t('bypassCountLabel')}`
 
       return h('div', { className: asGroup ? 'dshp-row' : 'dshp-row dshp-row-legacy' },
         restartMessage && h('div', { className: 'dshp-restartBanner', role: 'status' },
@@ -2408,7 +2488,17 @@ window.__ModuleLoader__.load({
               h('span', { className: 'dshp-dot', 'data-state': globalDotState }),
               h('span', { className: 'dshp-telemetryMain' }, telemetryPrimary),
               telemetryEndpoint && h('span', { className: 'dshp-monoPill' }, telemetryEndpoint),
-              telemetryFlags && h('span', { className: 'dshp-statusMeta' }, telemetryFlags)),
+              !route.loading && status && status.route !== 'direct' && (canExpandBypass
+                ? h('button', {
+                  type: 'button',
+                  className: 'dshp-bypassBtn',
+                  'aria-expanded': bypassListOpen,
+                  onClick: () => setBypassListOpen((before) => !before),
+                },
+                  h('span', null, `${noProxyDisplayCount} ${t('bypassCountLabel')}`),
+                  h(ChevronIcon, { size: 11, up: bypassListOpen }))
+                : h('span', { className: 'dshp-statusMeta' }, `${noProxyDisplayCount} ${t('bypassCountLabel')}`)),
+              extraTelemetryFlags && h('span', { className: 'dshp-statusMeta' }, extraTelemetryFlags)),
             h('button', {
               type: 'button',
               className: 'dshp-pillBtn dshp-pillBtnGhost',
@@ -2418,6 +2508,35 @@ window.__ModuleLoader__.load({
             },
               h(RefreshIcon, { size: 12 }),
               t('refresh'))),
+
+          bypassListOpen && canExpandBypass && h('div', { className: 'dshp-rangePanel' },
+            h('div', { className: 'dshp-rangeHead' },
+              h('span', { className: 'dshp-rangeTitleWrap' },
+                h('span', { className: 'dshp-rangeTitle' }, t('bypassListTitle')),
+                h('span', { className: 'dshp-rangeBadge' }, bypassBadgeText)),
+              h('button', {
+                type: 'button',
+                className: 'dshp-linkBtn',
+                onClick: () => setBypassListOpen(false),
+              }, t('bypassListHide'))),
+            systemNoProxyList.length > 0 && h('div', { className: 'dshp-rangeBlock' },
+              bypassGroupCount > 1 && h('div', { className: 'dshp-ruleGroupLabel' }, t('bypassListSystem')),
+              h('div', { className: 'dshp-chips' },
+                systemNoProxyList.map((rule) => h('span', { key: `sys-${rule}`, className: 'dshp-ruleChip' }, rule)))),
+            customNoProxyList.length > 0 && h('div', { className: 'dshp-rangeBlock' },
+              bypassGroupCount > 1 && h('div', { className: 'dshp-ruleGroupLabel' }, t('bypassListCustom')),
+              h('div', { className: 'dshp-chips' },
+                customNoProxyList.map((rule) => h('span', { key: `usr-${rule}`, className: 'dshp-ruleChip' }, rule)))),
+            activeCustomLoopback.length > 0 && h('div', { className: 'dshp-rangeBlock' },
+              bypassGroupCount > 1 && h('div', { className: 'dshp-ruleGroupLabel' }, t('bypassListLoopback')),
+              h('div', { className: 'dshp-chips' },
+                activeCustomLoopback.map((rule) => h('span', { key: `lb-${rule}`, className: 'dshp-ruleChip' }, rule)))),
+            activeCustomLan.length > 0 && h('div', { className: 'dshp-rangeBlock' },
+              bypassGroupCount > 1 && h('div', { className: 'dshp-ruleGroupLabel' }, t('bypassListLan')),
+              h('div', { className: 'dshp-chips' },
+                activeCustomLan.map((rule) => h('span', { key: `lan-${rule}`, className: 'dshp-ruleChip' }, rule)))),
+            activeBypassExtras.length > 0 && h('div', { className: 'dshp-hint' },
+              t('bypassListExtraNote').replace('{flags}', activeBypassExtras.join(' · ')))),
 
           draft.mode === 'manual' && h('div', { className: 'dshp-field' },
             h('span', { className: 'dshp-fieldLabel' }, t('proxy')),
