@@ -12,7 +12,7 @@ window.__ModuleLoader__.load({
     const React = require('react')
     const h = React.createElement
     const NS = 'dsh-proxy'
-    const CLIENT_VERSION = '0.3.0'
+    const CLIENT_VERSION = '0.3.1'
     const STATUS_PATH = 'api/dsh-proxy/status'
     const TEST_PATH = 'api/dsh-proxy/test'
     const MODES = ['direct', 'system', 'manual']
@@ -62,7 +62,7 @@ window.__ModuleLoader__.load({
         rangeRemoveRule: '移除规则',
         statusLoopbackOff: '回环走代理',
         statusLanDirect: '局域网直连',
-        placeholder: '127.0.0.1:7890、http://... 或 socks5://127.0.0.1:1080',
+        placeholder: 'http://127.0.0.1:7890, socks5://127.0.0.1:1080',
         bypassPlaceholder: 'corp.example\n.internal.example\n192.168.0.0/16',
         useSystemProxy: '填入系统代理',
         savePreset: '存为常用',
@@ -80,7 +80,7 @@ window.__ModuleLoader__.load({
         testShort: '测试',
         testing: '测试中…',
         testTargetCustom: '自定义…',
-        testCustomPlaceholder: '输入测试网址（如 api.anthropic.com）',
+        testCustomPlaceholder: 'https://api.anthropic.com',
         testOk: '连接正常',
         testFailed: '连接失败',
         testVia: '经',
@@ -107,7 +107,7 @@ window.__ModuleLoader__.load({
         providersEmpty: '未检测到已启用的模型供应商，可在下方手动输入供应商 ID 添加。',
         providerInherit: '同全局',
         providerOverrideToggle: '单独配置',
-        providerPlaceholder: '添加供应商 ID（如 anthropic、openai）',
+        providerPlaceholder: 'anthropic, openai, google...',
         providerAdd: '添加',
         providerRemove: '移除',
         providerAppliedDirect: '强制直连（绕过全局代理）',
@@ -165,7 +165,7 @@ window.__ModuleLoader__.load({
         rangeRemoveRule: 'Remove rule',
         statusLoopbackOff: 'loopback proxied',
         statusLanDirect: 'LAN direct',
-        placeholder: '127.0.0.1:7890, http://... or socks5://127.0.0.1:1080',
+        placeholder: 'http://127.0.0.1:7890, socks5://127.0.0.1:1080',
         bypassPlaceholder: 'corp.example\n.internal.example\n192.168.0.0/16',
         useSystemProxy: 'Use system proxy',
         savePreset: 'Save preset',
@@ -183,7 +183,7 @@ window.__ModuleLoader__.load({
         testShort: 'Test',
         testing: 'Testing…',
         testTargetCustom: 'Custom…',
-        testCustomPlaceholder: 'Enter test URL (e.g. api.anthropic.com)',
+        testCustomPlaceholder: 'https://api.anthropic.com',
         testOk: 'Reachable',
         testFailed: 'Failed',
         testVia: 'via',
@@ -210,7 +210,7 @@ window.__ModuleLoader__.load({
         providersEmpty: 'No active model providers detected. Enter a provider ID below to add one.',
         providerInherit: 'Global',
         providerOverrideToggle: 'Custom',
-        providerPlaceholder: 'Add provider ID (e.g. anthropic, openai)',
+        providerPlaceholder: 'anthropic, openai, google...',
         providerAdd: 'Add',
         providerRemove: 'Remove',
         providerAppliedDirect: 'Forced direct (bypasses global proxy)',
@@ -298,8 +298,7 @@ window.__ModuleLoader__.load({
 .dshp-input,.dshp-textarea{box-sizing:border-box;width:100%;padding:8px 11px;border:1px solid var(--dshp-hairline);border-radius:10px;background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary);font-family:var(--dshp-font-mono);font-size:13px;line-height:20px;transition:border-color .15s ease,box-shadow .15s ease}
 .dshp-input:hover:not(:disabled),.dshp-textarea:hover:not(:disabled){border-color:var(--dshp-hairline-strong)}
 .dshp-input:focus,.dshp-textarea:focus{outline:none;border-color:var(--dsw-alias-label-primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent)}
-.dshp-input::placeholder{font-family:var(--dshp-font-sans);font-size:13px;color:var(--dsw-alias-label-secondary);opacity:.65}
-.dshp-inputMono::placeholder,.dshp-textarea::placeholder{font-family:var(--dshp-font-mono);font-size:13px;color:var(--dsw-alias-label-secondary);opacity:.65}
+.dshp-input::placeholder,.dshp-textarea::placeholder{font-family:var(--dshp-font-mono);font-size:13px;color:var(--dsw-alias-label-secondary);opacity:.65}
 .dshp-inputSm{padding:7px 11px;font-size:13px;border-radius:9px}
 .dshp-rangePanel .dshp-input{background:var(--dsw-alias-bg-overlay)}
 .dshp-textarea{min-height:66px;resize:vertical}
@@ -393,13 +392,13 @@ window.__ModuleLoader__.load({
 .dshp-switchWrap[aria-checked="true"] .dshp-switchThumb{transform:translateX(13px)}
 .dshp-switchWrap:focus-visible{outline:2px solid var(--dsw-alias-label-primary);outline-offset:2px;border-radius:6px}
 .dshp-restartBanner{display:flex;align-items:center;gap:8px;padding:9px 13px;border-radius:11px;background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 10%,transparent);color:var(--dsw-alias-state-warn-primary,#b45309);font-size:12px;font-weight:500;line-height:17px}
-.dshp-menuRestart{margin:2px 4px 4px;padding:7px 10px;border-radius:10px;background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 12%,transparent);color:var(--dsw-alias-state-warn-primary,#b45309);font-size:11.5px;font-weight:500;line-height:16px}
+.dshp-menuRestart{margin:2px 4px 4px;padding:7px 10px;border-radius:10px;background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 12%,transparent);color:var(--dsw-alias-state-warn-primary,#b45309);font-size:12px;font-weight:500;line-height:17px}
 .dshp-iconBtn{border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:15px;line-height:1;width:24px;height:24px;border-radius:50%;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:background-color .14s ease,color .14s ease}
 .dshp-iconBtn:hover:not(:disabled){background:var(--dshp-fill-control);color:var(--dsw-alias-label-primary)}
 .dshp-iconBtn:disabled{opacity:.45;cursor:default}
 .dshp-addRow{display:flex;align-items:center;gap:8px}
 .dshp-addRow .dshp-input{flex:1;min-width:0}
-.dshp-btn{flex:none;padding:6.5px 14px;border:0;border-radius:9px;background:var(--dshp-fill-control);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;font-weight:500;line-height:18px;cursor:pointer;white-space:nowrap;transition:background-color .14s ease}
+.dshp-btn{flex:none;padding:7px 14px;border:0;border-radius:9px;background:var(--dshp-fill-control);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;font-weight:500;line-height:20px;cursor:pointer;white-space:nowrap;transition:background-color .14s ease}
 .dshp-btn:hover:not(:disabled){background:var(--dshp-fill-hover)}
 .dshp-btn:disabled{opacity:.45;cursor:default}
 .dshp-quick{position:relative;display:flex;align-items:center;justify-content:center}
@@ -419,7 +418,7 @@ window.__ModuleLoader__.load({
 .dshp-menuStatus{display:flex;align-items:center;gap:6px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:17px;font-family:var(--dshp-font-mono);word-break:break-word}
 .dshp-menuStatusErr{color:var(--dsw-alias-state-error-primary);font-family:var(--dshp-font-sans)}
 .dshp-menuSep{height:1px;background:var(--dshp-hairline);margin:4px 10px}
-.dshp-menuTestRes{margin:4px 6px 2px;padding:6px 9px;border-radius:10px;font-size:11.5px;line-height:15px;font-variant-numeric:tabular-nums;word-break:break-word}
+.dshp-menuTestRes{margin:4px 6px 2px;padding:6px 9px;border-radius:10px;font-size:12px;line-height:17px;font-variant-numeric:tabular-nums;word-break:break-word}
 .dshp-menuItem{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:8.5px 12px;border:0;border-radius:11px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;font-weight:450;line-height:18px;text-align:left;cursor:pointer;transition:background-color .12s ease}
 .dshp-menuItem:hover:not(:disabled){background:var(--dshp-fill-control)}
 .dshp-menuItem:disabled{opacity:.45;cursor:default}
@@ -1494,7 +1493,7 @@ window.__ModuleLoader__.load({
             }, `+ ${item}`))),
           h('div', { className: 'dshp-addRow' },
             h('input', {
-              className: 'dshp-input dshp-inputSm dshp-inputMono',
+              className: 'dshp-input dshp-inputSm',
               type: 'text',
               value: inputValue,
               placeholder: t(isLoopback ? 'loopbackAddPlaceholder' : 'lanAddPlaceholder'),
