@@ -4,7 +4,7 @@
 
 DeepSeek Harness 进程内出站请求的运行时开关式代理插件。三档路由：**直连**、**跟随系统**、**手动代理**，保存即生效，无需重启。
 
-![网络代理设置](assets/screenshot-settings.png)
+![网络代理设置](assets/screenshot-settings-zh.png)
 
 可在 **设置 → 通用设置 → 网络代理** 中配置，也可点击侧栏底部的地球按钮一键切换模式。界面与 profile 的 `cordis.patch.yml` 中 `dsh-proxy` 行的 `config` 读写同一份配置源。
 
