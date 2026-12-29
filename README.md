@@ -4,7 +4,7 @@ English | [中文](README.zh.md)
 
 Runtime-switchable outbound proxy for DeepSeek Harness. Three routing modes — **Direct**, **Follow system**, and **Manual** — applied live with no restart required.
 
-![Network proxy settings](assets/screenshot-settings.png)
+![Network proxy settings](assets/screenshot-settings-en.png)
 
 Configure it in **Settings → General → Network proxy**, or click the globe button at the bottom of the sidebar to switch modes in one click. Both read and write the same `dsh-proxy` row `config` in your profile's `cordis.patch.yml`, so manual edits and UI changes stay on a single source of truth.
 
