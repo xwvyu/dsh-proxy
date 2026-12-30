@@ -78,6 +78,8 @@ export const inject = []
 export const STATUS_PATH = '/api/dsh-proxy/status'
 /** Active connectivity probe endpoint served to the Web client. */
 export const TEST_PATH = '/api/dsh-proxy/test'
+/** Zero-probe URL route-hit diagnosis & outbound request log endpoint served to the Web client. */
+export const DIAGNOSE_PATH = '/api/dsh-proxy/diagnose'
 
 /** Per-provider proxy override schema. */
 export const ProviderConfig = z.object({
@@ -531,9 +533,11 @@ export function apply(ctx, config) {
       requestBody: 'buffered',
       fetch: async (request) => {
         let forceRefresh = false
+        let includeLogs = false
         try {
           const url = new URL(request.url, 'http://localhost')
           forceRefresh = url.searchParams.get('refresh') === '1'
+          includeLogs = url.searchParams.get('logs') === '1'
         } catch {
           // Ignore malformed request URLs.
         }
@@ -568,7 +572,10 @@ export function apply(ctx, config) {
           .map(([id, ph]) => `${id}:${ph?.reachable ? 1 : 0}:${ph?.error ?? ''}:${baseStatus.providers?.[id]?.fallbackActive ? 1 : 0}`)
           .sort()
           .join(',')
-        const etag = `W/"${baseStatus.generation ?? 0}:${baseStatus.fallbackActive ? 1 : 0}:${baseStatus.harnessSync?.state ?? ''}:${health.proxyReachable === null ? 'n' : health.proxyReachable ? '1' : '0'}:${health.proxyReachableError ?? ''}:${baseStatus.proxyDegraded?.at ?? ''}:${detectedSystemProxy?.endpoint ?? ''}:${diskVersion ?? BOOT_VERSION ?? ''}:${providerMetaVersion}:${provHealthSig}"`
+        const logSig = includeLogs
+          ? `L${baseStatus.requestLogSeq ?? 0}`
+          : `C${baseStatus.requestLogCount ?? 0}`
+        const etag = `W/"${baseStatus.generation ?? 0}:${baseStatus.fallbackActive ? 1 : 0}:${baseStatus.harnessSync?.state ?? ''}:${health.proxyReachable === null ? 'n' : health.proxyReachable ? '1' : '0'}:${health.proxyReachableError ?? ''}:${baseStatus.proxyDegraded?.at ?? ''}:${detectedSystemProxy?.endpoint ?? ''}:${diskVersion ?? BOOT_VERSION ?? ''}:${providerMetaVersion}:${provHealthSig}:${logSig}"`
         const ifNoneMatch = request?.headers?.get?.('if-none-match')
         if (!forceRefresh && ifNoneMatch && ifNoneMatch === etag) {
           return new Response(null, {
@@ -592,6 +599,7 @@ export function apply(ctx, config) {
             availableProviders: providerMetaCache.availableProviders,
             probeTargets: providerMetaCache.probeTargets,
             detectedSystemProxy,
+            ...(includeLogs ? { recentRequests: engine.getRequestLog(60) } : {}),
             version: BOOT_VERSION,
             diskVersion: diskVersion ?? BOOT_VERSION,
             restartRequired: Boolean(BOOT_VERSION && diskVersion && diskVersion !== BOOT_VERSION),
@@ -713,6 +721,56 @@ export function apply(ctx, config) {
       connectionCtx.effect(
         () => () => { void Promise.resolve(disposeTest()).catch(() => {}) },
         'dsh-proxy: test route',
+      )
+    }
+
+    const disposeDiagnose = connectionCtx.connection?.fetch?.register?.({
+      path: DIAGNOSE_PATH,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        let body = {}
+        try {
+          const text = await request.text()
+          if (text.trim()) body = JSON.parse(text)
+        } catch {
+          body = {}
+        }
+        const action = typeof body?.action === 'string' ? body.action.trim() : 'diagnose'
+        if (action === 'clear-logs') {
+          const cleared = engine.clearRequestLog()
+          const st = engine.getStatus()
+          return Response.json(
+            { ok: true, cleared, seq: st?.requestLogSeq ?? 0, count: 0, entries: [] },
+            { headers: { 'cache-control': 'no-store' } },
+          )
+        }
+        if (action === 'logs') {
+          const limit = Number(body?.limit) > 0 ? Math.min(Number(body.limit), 80) : 60
+          const st = engine.getStatus()
+          return Response.json(
+            {
+              ok: true,
+              seq: st?.requestLogSeq ?? 0,
+              count: st?.requestLogCount ?? 0,
+              entries: engine.getRequestLog(limit),
+            },
+            { headers: { 'cache-control': 'no-store' } },
+          )
+        }
+        const rawUrl = typeof body?.url === 'string' ? body.url.trim() : ''
+        const provider = typeof body?.provider === 'string' ? body.provider.trim() : ''
+        const diag = engine.diagnoseUrl(rawUrl, provider)
+        return Response.json(diag, {
+          status: diag.ok ? 200 : 400,
+          headers: { 'cache-control': 'no-store' },
+        })
+      },
+    })
+    if (disposeDiagnose) {
+      connectionCtx.effect(
+        () => () => { void Promise.resolve(disposeDiagnose()).catch(() => {}) },
+        'dsh-proxy: diagnose route',
       )
     }
   })

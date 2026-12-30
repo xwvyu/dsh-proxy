@@ -16,9 +16,11 @@ window.__ModuleLoader__.load({
     const CLIENT_VERSION = '0.4.3'
     const STATUS_PATH = 'api/dsh-proxy/status'
     const TEST_PATH = 'api/dsh-proxy/test'
+    const DIAGNOSE_PATH = 'api/dsh-proxy/diagnose'
     const EMPTY_LIST = []
     const MODES = ['direct', 'system', 'manual']
     const PROVIDER_MODES = ['inherit', 'direct', 'system', 'manual']
+    const LOG_FILTERS = ['all', 'proxied', 'direct', 'error']
     const DEFAULT_LOOPBACK_RULES = ['localhost', '127.0.0.0/8', '::1', '0.0.0.0']
     const DEFAULT_LAN_RULES = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16', 'fc00::/7', 'fe80::/10', '*.local']
     const EXTRA_LOOPBACK_SUGGESTIONS = ['host.docker.internal', '*.localhost']
@@ -40,8 +42,8 @@ window.__ModuleLoader__.load({
       { id: 'deepseek', url: 'https://api.deepseek.com', label: 'DeepSeek', host: 'api.deepseek.com' },
       { id: 'custom', url: '', label: null, labelKey: 'testTargetCustom', host: '' },
     ]
-    const STATUS_POLL_ACTIVE_MS = 4_000
-    const STATUS_POLL_IDLE_MS = 4_000
+    const STATUS_POLL_ACTIVE_MS = 3_000
+    const STATUS_POLL_IDLE_MS = 8_000
     const STATUS_POLL_DIRECT_MS = 30_000
     const BARE_HOST_PORT = /^(?:[^\s@/:]+(?::[^\s@/]*)?@)?(?:\[[^\]]+\]|[^\s/:]+):\d{1,5}\/?$/
 
@@ -60,7 +62,8 @@ window.__ModuleLoader__.load({
         bypassSystemHint: '每行一个，与系统绕过规则合并',
         exportEnv: '让之后启动的子进程也使用代理',
         fallbackDirect: '代理不可达时自动回退直连',
-        fallbackDirectTitle: '检测到代理端口离线或拒绝连接时自动切换直连（含 web_fetch 与子进程），代理恢复后约 2 秒内自动切回',
+        fallbackDirectTitle: '勾选：已配置的代理端口离线/拒绝连接时自动回退直连，端口恢复后约 2 秒切回。取消勾选：严格代理模式（Fail-Closed），端口不可达时直接阻断报错，绝不泄漏本机直连 IP',
+        fallbackStrictHint: '已关闭自动回退（严格代理模式）：代理端口离线时将直接阻断请求，不回退直连。注：跟随系统模式下若代理软件退出时关闭了系统代理开关，系统本身即为直连；单独设为「直连」的供应商仍保持直连。',
         agentTools: '允许 Agent 感知状态与操作代理工具',
         agentToolsTitle: '在对话上下文同步当前代理状态，并向 Agent 提供 proxy_status / proxy_test / proxy_set 工具（用户始终可在聊天框使用 /proxy 命令）',
         bypassLoopback: '本地回环始终直连',
@@ -209,6 +212,42 @@ window.__ModuleLoader__.load({
         code_manual_missing: '缺少代理地址',
         code_manual_apply_error: '配置无效',
         code_uninitialized: '尚未初始化',
+        diagSectionTitle: '路由诊断与请求日志',
+        diagSectionHint: '输入任意 URL 检测分流命中规则，并查看进程内最近的出站请求实际路由。',
+        diagToggleOpen: '展开诊断',
+        diagToggleClose: '收起',
+        diagCountBadge: '{n} 条请求',
+        diagUrlTitle: '按 URL 路由命中诊断',
+        diagUrlPlaceholder: 'https://api.openai.com/v1/models, 192.168.1.10:8080',
+        diagScopeGlobal: '全局路由',
+        diagRunBtn: '诊断',
+        diagInvalidUrl: '请输入有效的域名或 HTTP(S) URL',
+        diagDecision_proxied: '未命中绕过规则 → 走代理转发',
+        diagDecision_bypass_loopback: '命中本地回环直连',
+        diagDecision_bypass_lan: '命中局域网直连',
+        diagDecision_bypass_noproxy: '命中绕过规则',
+        diagDecision_fallback_direct: '原代理不可达 → 已自动回退直连',
+        diagDecision_provider_direct: '命中供应商覆盖 → 强制直连',
+        diagDecision_system_direct: '跟随系统（系统未开启代理）→ 直连',
+        diagDecision_direct_mode: '全局直连模式',
+        logTitle: '最近出站请求日志',
+        logPrivacyHint: '仅保存在内存（最近 80 条），自动剥离 URL 查询参数与代理凭据',
+        logFilter_all: '全部',
+        logFilter_proxied: '代理',
+        logFilter_direct: '直连',
+        logFilter_error: '异常',
+        logClearBtn: '清空',
+        logEmpty: '暂无出站请求记录（发起对话、测试连接或 web_fetch 后将在此实时显示）',
+        logEmptyFiltered: '当前筛选条件下暂无记录',
+        logPending: '进行中',
+        logViaShort_proxied: '代理',
+        logViaShort_bypass_loopback: '直连 · 回环',
+        logViaShort_bypass_lan: '直连 · 局域网',
+        logViaShort_bypass_noproxy: '直连 · 绕过',
+        logViaShort_fallback_direct: '直连 · 已回退',
+        logViaShort_provider_direct: '直连 · 供应商',
+        logViaShort_system_direct: '直连 · 系统关',
+        logViaShort_direct_mode: '直连',
       },
       en: {
         title: 'Network proxy',
@@ -224,7 +263,8 @@ window.__ModuleLoader__.load({
         bypassSystemHint: 'One per line, merged with OS bypass list',
         exportEnv: 'Also use the proxy for processes started later',
         fallbackDirect: 'Auto-fallback to direct when proxy is unreachable',
-        fallbackDirectTitle: 'Automatically falls back to direct (including web_fetch and child env) when the proxy port goes offline, and resumes within ~2s once it returns',
+        fallbackDirectTitle: 'Checked: auto-fall back to direct when the configured proxy port is offline, and resume within ~2s once it recovers. Unchecked: strict fail-closed mode — blocks proxied traffic instead of leaking direct IP',
+        fallbackStrictHint: 'Strict proxy mode (fail-closed): requests fail instead of falling back when the proxy port is offline. Note: in Follow System mode, if quitting your proxy app turns off OS system proxy, OS routing itself becomes direct; providers overridden to Direct remain direct.',
         agentTools: 'Allow Agent proxy awareness & tools',
         agentToolsTitle: 'Share live proxy status in conversation runtime context and expose proxy_status / proxy_test / proxy_set tools (/proxy slash command is always available)',
         bypassLoopback: 'Always keep loopback direct',
@@ -373,6 +413,42 @@ window.__ModuleLoader__.load({
         code_manual_missing: 'missing proxy URL',
         code_manual_apply_error: 'invalid configuration',
         code_uninitialized: 'not initialized yet',
+        diagSectionTitle: 'Route diagnostics & request log',
+        diagSectionHint: 'Check which rule a URL hits and inspect live outbound request routes in real time.',
+        diagToggleOpen: 'Diagnose & logs',
+        diagToggleClose: 'Hide',
+        diagCountBadge: '{n} req(s)',
+        diagUrlTitle: 'URL route hit check',
+        diagUrlPlaceholder: 'https://api.openai.com/v1/models, 192.168.1.10:8080',
+        diagScopeGlobal: 'Global route',
+        diagRunBtn: 'Check',
+        diagInvalidUrl: 'Enter a valid domain or HTTP(S) URL',
+        diagDecision_proxied: 'No bypass matched → routed via proxy',
+        diagDecision_bypass_loopback: 'Matched loopback bypass',
+        diagDecision_bypass_lan: 'Matched LAN bypass',
+        diagDecision_bypass_noproxy: 'Matched bypass rule',
+        diagDecision_fallback_direct: 'Proxy unreachable → auto-fallback direct',
+        diagDecision_provider_direct: 'Matched provider override → forced direct',
+        diagDecision_system_direct: 'Follow system (OS proxy off) → direct',
+        diagDecision_direct_mode: 'Global direct mode',
+        logTitle: 'Recent outbound requests',
+        logPrivacyHint: 'In-memory ring buffer (last 80); query strings & credentials stripped automatically',
+        logFilter_all: 'All',
+        logFilter_proxied: 'Proxied',
+        logFilter_direct: 'Direct',
+        logFilter_error: 'Errors',
+        logClearBtn: 'Clear',
+        logEmpty: 'No outbound requests recorded yet (chat, Test Connection, or web_fetch calls appear here live)',
+        logEmptyFiltered: 'No requests match the selected filter',
+        logPending: 'In flight',
+        logViaShort_proxied: 'Proxied',
+        logViaShort_bypass_loopback: 'Direct · Loopback',
+        logViaShort_bypass_lan: 'Direct · LAN',
+        logViaShort_bypass_noproxy: 'Direct · Bypass',
+        logViaShort_fallback_direct: 'Direct · Fallback',
+        logViaShort_provider_direct: 'Direct · Provider',
+        logViaShort_system_direct: 'Direct · OS off',
+        logViaShort_direct_mode: 'Direct',
       },
     }
 
@@ -625,6 +701,25 @@ window.__ModuleLoader__.load({
 .dshp-menuItemLeft{display:inline-flex;align-items:center;gap:10px;min-width:0}
 .dshp-menuIcon{width:15px;height:15px;display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--dsw-alias-label-primary);opacity:.82}
 .dshp-menuCheck{width:15px;height:15px;display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--dsw-alias-label-primary)}
+.dshp-diagPanel{display:flex;flex-direction:column;gap:14px;padding:13px;border-radius:13px;border:1px solid var(--dshp-glass-border);background:var(--dshp-fill-subtle)}
+.dshp-diagBox{display:flex;flex-direction:column;gap:9px}
+.dshp-diagRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dshp-diagRow .dshp-input{flex:1;min-width:200px}
+.dshp-diagCard{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:11px;border:1px solid var(--dshp-glass-border);background:var(--dshp-glass-bg);box-shadow:var(--dshp-glass-shadow)}
+.dshp-diagCardTop{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.dshp-diagPath{display:inline-flex;align-items:center;gap:7px;font-family:var(--dshp-font-mono);font-size:12px;font-weight:500;line-height:18px;color:var(--dsw-alias-label-primary);word-break:break-all}
+.dshp-diagReason{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}
+.dshp-logHead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--dshp-hairline)}
+.dshp-logHeadLeft{display:flex;flex-direction:column;gap:2px}
+.dshp-logControls{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.dshp-logList{display:flex;flex-direction:column;gap:5px;max-height:256px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:2px}
+.dshp-logRow{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;padding:7px 10px;border-radius:9px;border:1px solid var(--dshp-hairline);background:var(--dshp-glass-bg);font-size:12px;line-height:17px;flex-wrap:wrap}
+.dshp-logMain{display:flex;align-items:center;gap:7px;min-width:0;flex:1}
+.dshp-logMethod{font-family:var(--dshp-font-mono);font-size:11px;font-weight:600;line-height:15px;padding:1px 5px;border-radius:5px;background:var(--dshp-fill-control);color:var(--dsw-alias-label-secondary);flex:none}
+.dshp-logUrl{font-family:var(--dshp-font-mono);font-size:12px;line-height:17px;color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.dshp-logMeta{display:inline-flex;align-items:center;gap:6px;flex:none;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.dshp-logTime{font-family:var(--dshp-font-mono);font-size:11px;color:var(--dsw-alias-label-secondary);opacity:.78}
+.dshp-strictNote{font-size:12px;line-height:18px;color:var(--dsw-alias-state-warn-primary,#b45309);padding:7px 10px;border-radius:9px;background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 9%,transparent)}
 `
 
     /** Normalize a raw providers dict from config snapshot. */
@@ -965,7 +1060,11 @@ window.__ModuleLoader__.load({
         const now = Date.now()
         if (now - lastAutoTriggerAt < 800) return
         lastAutoTriggerAt = now
-        void refresh(true, true)
+        const cur = state.status
+        const needsForceRedetect = cur === null
+          || cur.mode === 'system'
+          || Object.values(cur.providers ?? {}).some((p) => p?.mode === 'system')
+        void refresh(needsForceRedetect, true)
       }
 
       const onOnline = () => {
@@ -1164,7 +1263,7 @@ window.__ModuleLoader__.load({
       },
         h('div', { className: 'dshp-testTop' },
           h('span', { className: 'dshp-testStatus' },
-            h('span', { className: 'dshp-dot', 'data-state': res.ok ? 'active' : 'error' }),
+            h('span', { className: 'dshp-dot', 'data-state': res.ok ? (res.fallbackActive ? 'warn' : 'active') : 'error' }),
             h('span', null, statusText)),
           h('span', { className: 'dshp-testMetrics' },
             res.ok && res.status && res.kind !== 'exit-ip' && h('span', { className: 'dshp-testChip' }, `HTTP ${res.status}`),
@@ -1472,8 +1571,129 @@ window.__ModuleLoader__.load({
       const [testingAll, setTestingAll] = React.useState(false)
       const [provTesting, setProvTesting] = React.useState(() => ({}))
       const [provTestResults, setProvTestResults] = React.useState(() => ({}))
+      const [diagOpen, setDiagOpen] = React.useState(false)
+      const [diagUrl, setDiagUrl] = React.useState('')
+      const [diagScope, setDiagScope] = React.useState('')
+      const [diagScopeOpen, setDiagScopeOpen] = React.useState(false)
+      const [diagScopePos, setDiagScopePos] = React.useState(null)
+      const diagScopeBtnRef = React.useRef(null)
+      const diagScopeMenuRef = React.useRef(null)
+      const [diagResult, setDiagResult] = React.useState(null)
+      const [diagLoading, setDiagLoading] = React.useState(false)
+      const [logEntries, setLogEntries] = React.useState(() => [])
+      const [logLoading, setLogLoading] = React.useState(false)
+      const [logFilter, setLogFilter] = React.useState('all')
       const probeSeqRef = React.useRef({})
       const route = useRouteStatus(snapshot.revision, STATUS_POLL_ACTIVE_MS)
+
+      const fetchRequestLogs = React.useCallback(async () => {
+        setLogLoading(true)
+        try {
+          const url = new URL(DIAGNOSE_PATH, document.baseURI)
+          const res = await fetch(url, {
+            method: 'POST',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action: 'logs', limit: 60 }),
+            signal: AbortSignal.timeout(5000),
+          })
+          const payload = await res.json().catch(() => null)
+          if (payload?.ok && Array.isArray(payload.entries)) {
+            setLogEntries(payload.entries)
+          }
+        } catch {
+          // Ignore transient log read failures.
+        } finally {
+          setLogLoading(false)
+        }
+      }, [])
+
+      const clearRequestLogs = async () => {
+        setLogLoading(true)
+        try {
+          const url = new URL(DIAGNOSE_PATH, document.baseURI)
+          const res = await fetch(url, {
+            method: 'POST',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action: 'clear-logs' }),
+            signal: AbortSignal.timeout(5000),
+          })
+          const payload = await res.json().catch(() => null)
+          if (payload?.ok) {
+            setLogEntries([])
+            void route.refresh(false)
+          }
+        } catch {
+          // Ignore transient failures.
+        } finally {
+          setLogLoading(false)
+        }
+      }
+
+      const runUrlDiagnosis = React.useCallback(async (overrideUrl, overrideProvider) => {
+        const target = String(overrideUrl !== undefined ? overrideUrl : diagUrl).trim()
+        const prov = overrideProvider !== undefined ? overrideProvider : diagScope
+        if (!target) {
+          setDiagResult(null)
+          return
+        }
+        setDiagLoading(true)
+        try {
+          const url = new URL(DIAGNOSE_PATH, document.baseURI)
+          const res = await fetch(url, {
+            method: 'POST',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action: 'diagnose', url: target, provider: prov || '' }),
+            signal: AbortSignal.timeout(5000),
+          })
+          const payload = await res.json().catch(() => null)
+          setDiagResult(payload && typeof payload === 'object' ? payload : { ok: false })
+        } catch {
+          setDiagResult({ ok: false })
+        } finally {
+          setDiagLoading(false)
+        }
+      }, [diagUrl, diagScope])
+
+      React.useEffect(() => {
+        if (!diagOpen) return
+        void fetchRequestLogs()
+      }, [diagOpen, route.status?.requestLogSeq, fetchRequestLogs])
+
+      React.useEffect(() => {
+        if (!diagOpen || !diagResult || !diagUrl.trim()) return
+        void runUrlDiagnosis(diagUrl, diagScope)
+      }, [route.status?.generation, route.status?.fallbackActive])
+
+      React.useEffect(() => {
+        if (!diagScopeOpen) return undefined
+        const onPointerDown = (event) => {
+          if (diagScopeBtnRef.current?.contains(event.target) || diagScopeMenuRef.current?.contains(event.target)) return
+          setDiagScopeOpen(false)
+        }
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') return
+          event.preventDefault()
+          event.stopPropagation()
+          setDiagScopeOpen(false)
+        }
+        const close = () => setDiagScopeOpen(false)
+        document.addEventListener('pointerdown', onPointerDown, true)
+        window.addEventListener('keydown', onKeyDown, true)
+        window.addEventListener('resize', close)
+        window.addEventListener('scroll', close, true)
+        return () => {
+          document.removeEventListener('pointerdown', onPointerDown, true)
+          window.removeEventListener('keydown', onKeyDown, true)
+          window.removeEventListener('resize', close)
+          window.removeEventListener('scroll', close, true)
+        }
+      }, [diagScopeOpen])
 
       const dismissGlobalTest = () => {
         probeSeqRef.current.global = (probeSeqRef.current.global ?? 0) + 1
@@ -1793,6 +2013,7 @@ window.__ModuleLoader__.load({
             noProxy: splitRules(draft.noProxy),
             exportEnv: key === 'exportEnv' ? next : draft.exportEnv,
             fallbackDirect: key === 'fallbackDirect' ? next : draft.fallbackDirect,
+            agentTools: key === 'agentTools' ? next : draft.agentTools,
             bypassLoopback: key === 'bypassLoopback' ? next : draft.bypassLoopback,
             bypassLan: key === 'bypassLan' ? next : draft.bypassLan,
             detectExitIp: key === 'detectExitIp' ? next : draft.detectExitIp,
@@ -2739,6 +2960,9 @@ window.__ModuleLoader__.load({
               draft.mode !== 'direct' && checkbox(draft.exportEnv, !writable || saving, (event) => {
                 toggleFlag('exportEnv', event.target.checked)
               }, t('exportEnv'))),
+            !draft.fallbackDirect && (draft.mode !== 'direct' || activeOverrideCount > 0) && h('div', {
+              className: 'dshp-strictNote',
+            }, t('fallbackStrictHint')),
             h('div', { className: 'dshp-optRow' },
               checkbox(draft.agentTools, !writable || saving, (event) => {
                 toggleFlag('agentTools', event.target.checked)
@@ -3022,7 +3246,248 @@ window.__ModuleLoader__.load({
               className: 'dshp-btn',
               disabled: !writable || saving || !newProvId.trim(),
               onClick: () => addCustomProvider(),
-            }, t('providerAdd')))))
+            }, t('providerAdd')))),
+
+        // 5. URL Route-Hit Diagnostics & Recent Outbound Request Log
+        (() => {
+          const logCount = diagOpen ? logEntries.length : (route.status?.requestLogCount ?? logEntries.length)
+          const selectedScopeProv = diagScope
+            ? (visibleProviders.find((p) => p.id === diagScope) ?? { id: diagScope, name: diagScope })
+            : null
+          const scopeLabel = selectedScopeProv ? selectedScopeProv.name : t('diagScopeGlobal')
+          const toggleDiagScopeMenu = () => {
+            if (diagScopeOpen) {
+              setDiagScopeOpen(false)
+              return
+            }
+            const rect = diagScopeBtnRef.current?.getBoundingClientRect()
+            if (!rect) return
+            const spaceBelow = window.innerHeight - rect.bottom
+            const openUp = spaceBelow < 240 && rect.top > spaceBelow
+            setDiagScopePos(openUp
+              ? { right: Math.max(8, Math.round(window.innerWidth - rect.right)), bottom: Math.round(window.innerHeight - rect.top + 6) }
+              : { right: Math.max(8, Math.round(window.innerWidth - rect.right)), top: Math.round(rect.bottom + 6) })
+            setDiagScopeOpen(true)
+          }
+
+          const filteredLogs = logEntries.filter((item) => {
+            if (logFilter === 'proxied') return item.route && item.route !== 'direct'
+            if (logFilter === 'direct') return !item.route || item.route === 'direct'
+            if (logFilter === 'error') return item.ok === false || Boolean(item.error)
+            return true
+          })
+
+          const formatClock = (ts) => {
+            if (!ts) return ''
+            const d = new Date(ts)
+            const pad = (n) => String(n).padStart(2, '0')
+            return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+          }
+
+          const shortLogTarget = (item) => {
+            try {
+              const u = new URL(item.url)
+              return `${u.host}${u.pathname === '/' ? '' : u.pathname}`
+            } catch {
+              return item.url || item.host || '—'
+            }
+          }
+
+          return h('div', { className: 'dshp-section dshp-blockDiv' },
+            h('div', { className: 'dshp-sectionHead' },
+              h('div', { className: 'dshp-text' },
+                h('div', { className: 'dshp-titleRow' },
+                  h('div', { className: 'dshp-title' }, t('diagSectionTitle')),
+                  logCount > 0 && h('span', { className: 'dshp-badge' },
+                    t('diagCountBadge').replace('{n}', String(logCount)))),
+                h('div', { className: 'dshp-hint' }, t('diagSectionHint'))),
+              h('button', {
+                type: 'button',
+                className: 'dshp-pillBtn dshp-pillBtnGhost',
+                'aria-expanded': diagOpen,
+                onClick: () => setDiagOpen((before) => !before),
+              },
+                h('span', null, diagOpen ? t('diagToggleClose') : t('diagToggleOpen')),
+                h(ChevronIcon, { size: 11, up: diagOpen }))),
+
+            diagOpen && h('div', { className: 'dshp-diagPanel' },
+              // Part A: URL Route Hit Check
+              h('div', { className: 'dshp-diagBox' },
+                h('div', { className: 'dshp-subTitle' }, t('diagUrlTitle')),
+                h('div', { className: 'dshp-diagRow' },
+                  h('input', {
+                    className: 'dshp-input dshp-inputSm',
+                    type: 'text',
+                    value: diagUrl,
+                    placeholder: t('diagUrlPlaceholder'),
+                    spellCheck: false,
+                    autoComplete: 'off',
+                    onChange: (event) => {
+                      setDiagUrl(event.target.value)
+                      if (!event.target.value.trim()) setDiagResult(null)
+                    },
+                    onKeyDown: (event) => {
+                      if (event.key !== 'Enter') return
+                      event.preventDefault()
+                      void runUrlDiagnosis()
+                    },
+                  }),
+                  visibleProviders.length > 0 && h('div', { className: 'dshp-dd' },
+                    h('button', {
+                      ref: diagScopeBtnRef,
+                      type: 'button',
+                      className: 'dshp-ddTrigger',
+                      'aria-haspopup': 'listbox',
+                      'aria-expanded': diagScopeOpen,
+                      onMouseDown: (e) => e.preventDefault(),
+                      onClick: toggleDiagScopeMenu,
+                    },
+                      h('span', null, scopeLabel),
+                      h(ChevronIcon, { size: 11, up: diagScopeOpen })),
+                    diagScopeOpen && diagScopePos && h('div', {
+                      ref: diagScopeMenuRef,
+                      className: 'dshp-ddMenu dshp-ddMenuScroll',
+                      role: 'listbox',
+                      style: {
+                        right: `${diagScopePos.right}px`,
+                        ...(diagScopePos.top !== undefined ? { top: `${diagScopePos.top}px` } : { bottom: `${diagScopePos.bottom}px` }),
+                      },
+                    },
+                      [{ id: '', name: t('diagScopeGlobal'), sub: '' }, ...visibleProviders.map((p) => ({
+                        id: p.id,
+                        name: p.name || p.id,
+                        sub: p.name && p.name !== p.id ? p.id : '',
+                      }))].map((opt) => {
+                        const active = opt.id === diagScope
+                        return h('button', {
+                          key: `scope-${opt.id || 'global'}`,
+                          type: 'button',
+                          role: 'option',
+                          'aria-selected': active,
+                          className: 'dshp-ddItem',
+                          'data-active': active ? 'true' : undefined,
+                          onMouseDown: (e) => e.preventDefault(),
+                          onClick: () => {
+                            setDiagScopeOpen(false)
+                            setDiagScope(opt.id)
+                            if (diagUrl.trim()) void runUrlDiagnosis(diagUrl, opt.id)
+                          },
+                        },
+                          h('span', { className: 'dshp-ddItemMain' },
+                            h('span', { className: 'dshp-ddItemTitle' }, opt.name),
+                            opt.sub && h('span', { className: 'dshp-ddHost' }, opt.sub)),
+                          h('span', { className: 'dshp-ddCheck', 'aria-hidden': true },
+                            active && h(CheckIcon, { size: 13 })))
+                      }))),
+                  h('button', {
+                    type: 'button',
+                    className: 'dshp-btn',
+                    disabled: diagLoading || !diagUrl.trim(),
+                    onClick: () => void runUrlDiagnosis(),
+                  }, t('diagRunBtn'))),
+
+                diagResult && (!diagResult.ok
+                  ? h('div', { className: 'dshp-error', role: 'alert' },
+                    h('span', { className: 'dshp-dot', 'data-state': 'error' }),
+                    h('span', null, t('diagInvalidUrl')))
+                  : (() => {
+                    const isDirect = diagResult.effectiveRoute === 'direct'
+                    const isFallback = diagResult.decision === 'fallback-direct'
+                    const dotSt = isFallback ? 'warn' : 'active'
+                    const viaLabel = isDirect
+                      ? (isFallback ? t('testFallbackDirect') : t('direct'))
+                      : `${diagResult.effectiveRoute === 'socks5' ? 'SOCKS5' : 'HTTP'} · ${shortProxyLabel(diagResult.endpoint)}`
+                    const reasonText = label(t, 'diagDecision', diagResult.decision) || diagResult.decision
+                    return h('div', { className: 'dshp-diagCard', role: 'status' },
+                      h('div', { className: 'dshp-diagCardTop' },
+                        h('span', { className: 'dshp-diagPath' },
+                          h('span', { className: 'dshp-dot', 'data-state': dotSt }),
+                          h('span', null, viaLabel),
+                          h('span', { className: 'dshp-testArrow', 'aria-hidden': true }, '→'),
+                          h('span', null, `${diagResult.hostname}:${diagResult.port}`)),
+                        diagResult.provider && h('span', { className: 'dshp-provId' }, diagResult.provider)),
+                      h('div', { className: 'dshp-diagReason' },
+                        h('span', null, reasonText),
+                        diagResult.matchedRule && h('span', { className: 'dshp-ruleChip' }, diagResult.matchedRule),
+                        isFallback && diagResult.configuredEndpoint && h('span', {
+                          className: 'dshp-monoPill dshp-monoPillMuted',
+                        }, shortProxyLabel(diagResult.configuredEndpoint))))
+                  })())),
+
+              // Part B: Recent Outbound Request Log
+              h('div', { className: 'dshp-diagBox' },
+                h('div', { className: 'dshp-logHead' },
+                  h('div', { className: 'dshp-logHeadLeft' },
+                    h('span', { className: 'dshp-subTitle' }, t('logTitle')),
+                    h('span', { className: 'dshp-fieldSub' }, t('logPrivacyHint'))),
+                  h('div', { className: 'dshp-logControls' },
+                    h('div', { className: 'dshp-seg dshp-segSm', role: 'group', 'aria-label': t('logTitle') },
+                      LOG_FILTERS.map((flt) => h('button', {
+                        key: flt,
+                        type: 'button',
+                        className: 'dshp-segBtn',
+                        'data-active': logFilter === flt ? 'true' : undefined,
+                        'aria-pressed': logFilter === flt,
+                        onClick: () => setLogFilter(flt),
+                      }, t(`logFilter_${flt}`)))),
+                    h('button', {
+                      type: 'button',
+                      className: 'dshp-pillBtn dshp-pillBtnGhost',
+                      disabled: logLoading,
+                      onClick: () => void fetchRequestLogs(),
+                    },
+                      h(RefreshIcon, { size: 11 }),
+                      t('refresh')),
+                    logEntries.length > 0 && h('button', {
+                      type: 'button',
+                      className: 'dshp-pillBtn dshp-pillBtnGhost',
+                      disabled: logLoading,
+                      onClick: () => void clearRequestLogs(),
+                    }, t('logClearBtn')))),
+
+                filteredLogs.length === 0
+                  ? h('div', { className: 'dshp-hint' },
+                    logEntries.length === 0 ? t('logEmpty') : t('logEmptyFiltered'))
+                  : h('div', { className: 'dshp-logList' },
+                    filteredLogs.map((item) => {
+                      const rowDot = item.ok === null
+                        ? 'direct'
+                        : item.ok === false || item.error
+                          ? 'error'
+                          : item.decision === 'fallback-direct'
+                            ? 'warn'
+                            : 'active'
+                      const viaBadge = item.route && item.route !== 'direct'
+                        ? shortProxyLabel(item.endpoint) || t('logViaShort_proxied')
+                        : (label(t, 'logViaShort', item.decision) || t('direct'))
+                      const statusChip = item.error
+                        ? item.error
+                        : (item.status !== null ? `HTTP ${item.status}` : t('logPending'))
+                      const ms = typeof item.latencyMs === 'number' ? `${item.latencyMs} ms` : ''
+                      const rowTooltip = [
+                        `${item.method} ${item.url}`,
+                        item.provider ? `provider: ${item.provider}` : '',
+                        item.matchedRule ? `rule: ${item.matchedRule}` : '',
+                        item.fallbackReason ? `fallback: ${item.fallbackReason}` : '',
+                      ].filter(Boolean).join(' · ')
+                      return h('div', {
+                        key: `req-${item.id}`,
+                        className: 'dshp-logRow',
+                        title: rowTooltip,
+                      },
+                        h('div', { className: 'dshp-logMain' },
+                          h('span', { className: 'dshp-dot', 'data-state': rowDot }),
+                          h('span', { className: 'dshp-logMethod' }, item.method || 'GET'),
+                          h('span', { className: 'dshp-logUrl' }, shortLogTarget(item)),
+                          item.provider && h('span', { className: 'dshp-provId' }, item.provider)),
+                        h('div', { className: 'dshp-logMeta' },
+                          h('span', { className: 'dshp-testChip' }, viaBadge),
+                          h('span', {
+                            className: `dshp-testChip${item.ok === false || item.error ? ' dshp-testChipWarn' : ''}`,
+                          }, [statusChip, ms].filter(Boolean).join(' · ')),
+                          h('span', { className: 'dshp-logTime' }, formatClock(item.at))))
+                    })))))
+        })())
     }
 
     /** Sidebar foot action: one click opens the mode menu. */
