@@ -13,7 +13,7 @@ window.__ModuleLoader__.load({
     const h = React.createElement
     const memo = typeof React.memo === 'function' ? React.memo : (comp) => comp
     const NS = 'dsh-proxy'
-    const CLIENT_VERSION = '0.5.1'
+    const CLIENT_VERSION = '0.5.2'
     const STATUS_PATH = 'api/dsh-proxy/status'
     const TEST_PATH = 'api/dsh-proxy/test'
     const DIAGNOSE_PATH = 'api/dsh-proxy/diagnose'
