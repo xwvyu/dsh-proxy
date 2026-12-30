@@ -209,17 +209,28 @@ function buildProbeLookup(llm, settings) {
   }
 
   const descriptorByNs = new Map()
-  if (configurableById.size > 0 && typeof settings?.describe === 'function') {
+  const customProviderOrigins = new Map()
+  if (typeof settings?.describe === 'function') {
     try {
       for (const desc of settings.describe({ redactSecrets: true }) ?? []) {
         if (desc?.ns) descriptorByNs.set(desc.ns, desc)
+        const provMap = desc?.value?.providers
+        if (provMap && typeof provMap === 'object' && !Array.isArray(provMap)) {
+          for (const [pid, entry] of Object.entries(provMap)) {
+            if (!pid || !entry || typeof entry !== 'object' || customProviderOrigins.has(pid)) continue
+            const origin = httpOrigin(
+              entry.baseURL ?? entry.baseUrl ?? entry.endpoint ?? entry.protocol?.baseURL,
+            )
+            if (origin) customProviderOrigins.set(pid, origin)
+          }
+        }
       }
     } catch {
       // Ignore if settings snapshot is temporarily unavailable.
     }
   }
 
-  return { configurableById, descriptorByNs }
+  return { configurableById, descriptorByNs, customProviderOrigins }
 }
 
 /**
@@ -251,6 +262,9 @@ function resolveProviderProbeTarget(llm, settings, providerId, customTestUrl = '
         )
         if (configured) return { url: configured, source: 'config' }
       }
+
+      const fromCustomSection = maps.customProviderOrigins?.get(providerId)
+      if (fromCustomSection) return { url: fromCustomSection, source: 'config' }
 
       for (const envName of hit?.baseURLEnv ?? []) {
         const fromEnv = httpOrigin(process.env[envName])
@@ -284,7 +298,15 @@ function collectProbeTargets(llm, settings, availableProviders, configuredProvid
   const targets = {}
   for (const id of ids) {
     const customTestUrl = configuredProviders?.[id]?.testUrl ?? ''
-    targets[id] = resolveProviderProbeTarget(llm, settings, id, customTestUrl, lookup, sec)
+    const autoTarget = resolveProviderProbeTarget(llm, settings, id, '', lookup, sec)
+    const activeTarget = customTestUrl
+      ? resolveProviderProbeTarget(llm, settings, id, customTestUrl, lookup, sec)
+      : autoTarget
+    targets[id] = {
+      ...activeTarget,
+      autoUrl: autoTarget.url,
+      autoSource: autoTarget.source,
+    }
   }
   return targets
 }
@@ -370,6 +392,28 @@ export function apply(ctx, config) {
     engine.apply(section())
   }
 
+  const resolveDefaultProvider = (sessionId = '') => {
+    try {
+      if (sessionId) {
+        const agentsSvc = ctx.get?.('agents')
+        const agent = agentsSvc?.get?.(sessionId) ?? agentsSvc?.active?.(sessionId)
+        const routed = agent?.session?.requestHeader?.()?.config
+        const p = routed?.provider ?? agent?.options?.provider
+        if (typeof p === 'string' && p.trim()) return p.trim()
+      }
+    } catch {
+      // Ignore if agents service is unavailable.
+    }
+    try {
+      const defModel = ctx.get?.('agentDefaultModel')
+      const sel = defModel?.currentSelection?.()
+      if (typeof sel?.provider === 'string' && sel.provider.trim()) return sel.provider.trim()
+    } catch {
+      // Ignore if agentDefaultModel service is unavailable.
+    }
+    return ''
+  }
+
   const agentController = createAgentProxyController({
     engine,
     getSection: section,
@@ -377,6 +421,7 @@ export function apply(ctx, config) {
     resolveProbeTarget: (providerId, customTestUrl) =>
       resolveProviderProbeTarget(llmService, settingsService, providerId, customTestUrl),
     collectProviders: () => collectAvailableProviders(llmService),
+    getDefaultProvider: (sessionId) => resolveDefaultProvider(sessionId),
   })
 
   const disposeToolRegistrations = () => {
@@ -624,8 +669,14 @@ export function apply(ctx, config) {
         } catch {
           body = {}
         }
-        const provider = typeof body?.provider === 'string' ? body.provider.trim() : ''
+        const requestedProvider = typeof body?.provider === 'string' ? body.provider.trim() : ''
+        const sessionId = typeof body?.sessionId === 'string' ? body.sessionId.trim() : ''
+        const useDefaultProvider = Boolean(body?.useDefaultProvider)
         const mode = typeof body?.mode === 'string' ? body.mode.trim() : ''
+        const provider = requestedProvider
+          || (!mode && useDefaultProvider && !(typeof body?.url === 'string' && body.url.trim())
+            ? resolveDefaultProvider(sessionId)
+            : '')
 
         if (mode === 'exit-ip') {
           const reqVia = body?.via === 'direct' || body?.via === 'proxy' ? body.via : ''
@@ -737,7 +788,7 @@ export function apply(ctx, config) {
             provider,
           )
           return Response.json(
-            { ...probed, targetSource: resolved.source },
+            { ...probed, url: probed?.url || resolved.url, provider, targetSource: resolved.source },
             { headers: { 'cache-control': 'no-store' } },
           )
         }
@@ -751,7 +802,10 @@ export function apply(ctx, config) {
           },
           '',
         )
-        return Response.json(probed, { headers: { 'cache-control': 'no-store' } })
+        return Response.json(
+          { ...probed, url: probed?.url || targetUrl || DEFAULT_TEST_URL },
+          { headers: { 'cache-control': 'no-store' } },
+        )
       },
     })
     if (disposeTest) {

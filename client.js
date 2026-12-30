@@ -13,7 +13,7 @@ window.__ModuleLoader__.load({
     const h = React.createElement
     const memo = typeof React.memo === 'function' ? React.memo : (comp) => comp
     const NS = 'dsh-proxy'
-    const CLIENT_VERSION = '0.5.2'
+    const CLIENT_VERSION = '0.5.3'
     const STATUS_PATH = 'api/dsh-proxy/status'
     const TEST_PATH = 'api/dsh-proxy/test'
     const DIAGNOSE_PATH = 'api/dsh-proxy/diagnose'
@@ -279,6 +279,7 @@ window.__ModuleLoader__.load({
         cmdOptSystemDetail: '自动跟随操作系统代理设置',
         cmdOptManual: '切换为手动代理',
         cmdOptManualNeedUrl: '需先在设置中填写有效代理地址',
+        cmdOptCurrentPrefix: '当前 · ',
         cmdOptFallbackOn: '开启端口离线回退直连',
         cmdOptFallbackOff: '关闭端口离线回退直连（严格模式）',
         cmdOptFallbackOnDetail: '代理离线时自动回退直连，恢复后切回',
@@ -290,6 +291,39 @@ window.__ModuleLoader__.load({
         cmdToastClose: '关闭',
         cmdToastOk: '执行完成',
         cmdToastErr: '执行失败',
+        cmdToastTesting: '正在测试代理连通性…',
+        cmdToastLogEmpty: '暂无出站路由日志',
+        cmdToastLogTitle: '最近 {n} 条出站路由日志',
+        cmdToastModeSwitched: '已切换全局代理模式：{mode}',
+        cmdToastFallbackOn: '已开启端口离线自动回退直连',
+        cmdToastFallbackOff: '已关闭端口离线回退直连（严格模式）',
+        cmdToastStatusMode: '模式',
+        cmdToastStatusRoute: '当前路由',
+        cmdToastStatusOptions: '选项',
+        cmdToastStatusSysProxy: '系统代理',
+        cmdToastStatusProviders: '供应商覆盖',
+        cmdToastStatusOn: '开',
+        cmdToastStatusOff: '关',
+        cmdToastStatusOnline: '端口在线',
+        cmdToastStatusOffline: '端口离线',
+        cmdToastStatusFallback: '已回退直连',
+        cmdToastStatusBypass: '绕过规则',
+        cmdToastStatusLoopback: '回环直连',
+        cmdToastStatusLan: '局域网直连',
+        cmdToastStatusEnv: '子进程环境变量',
+        cmdToastTestOk: '连通正常',
+        cmdToastTestFail: '连通失败',
+        cmdToastTitleStatus: '代理状态',
+        cmdToastTitleTest: '连通性测试',
+        cmdToastTitleLog: '最近路由日志',
+        cmdToastTitleMode: '代理模式已切换',
+        cmdToastTitlePolicy: '策略已更新',
+        cmdToastFieldExit: '出口节点',
+        cmdToastFieldTarget: '探测目标',
+        cmdToastFieldAsn: '运营商',
+        cmdToastFieldProvider: '提供商',
+        cmdToastLogCount: '{n} 条',
+        cmdToastBypassCount: '绕过 {n} 条',
       },
       en: {
         title: 'Network proxy',
@@ -522,6 +556,7 @@ window.__ModuleLoader__.load({
         cmdOptSystemDetail: 'Follow OS proxy settings automatically',
         cmdOptManual: 'Switch to Manual proxy',
         cmdOptManualNeedUrl: 'Configure a valid proxy URL in Settings first',
+        cmdOptCurrentPrefix: 'Current · ',
         cmdOptFallbackOn: 'Enable offline direct fallback',
         cmdOptFallbackOff: 'Disable offline fallback (fail-closed)',
         cmdOptFallbackOnDetail: 'Fall back to direct when proxy is unreachable',
@@ -533,6 +568,39 @@ window.__ModuleLoader__.load({
         cmdToastClose: 'Close',
         cmdToastOk: 'Done',
         cmdToastErr: 'Failed',
+        cmdToastTesting: 'Testing proxy connectivity…',
+        cmdToastLogEmpty: 'No outbound request logs yet',
+        cmdToastLogTitle: 'Recent {n} outbound request logs',
+        cmdToastModeSwitched: 'Global proxy mode switched: {mode}',
+        cmdToastFallbackOn: 'Offline direct fallback enabled',
+        cmdToastFallbackOff: 'Offline direct fallback disabled (fail-closed)',
+        cmdToastStatusMode: 'Mode',
+        cmdToastStatusRoute: 'Active route',
+        cmdToastStatusOptions: 'Options',
+        cmdToastStatusSysProxy: 'OS proxy',
+        cmdToastStatusProviders: 'Provider overrides',
+        cmdToastStatusOn: 'on',
+        cmdToastStatusOff: 'off',
+        cmdToastStatusOnline: 'reachable',
+        cmdToastStatusOffline: 'unreachable',
+        cmdToastStatusFallback: 'fallback direct',
+        cmdToastStatusBypass: 'bypass',
+        cmdToastStatusLoopback: 'loopback',
+        cmdToastStatusLan: 'LAN',
+        cmdToastStatusEnv: 'child env',
+        cmdToastTestOk: 'Connected',
+        cmdToastTestFail: 'Connection failed',
+        cmdToastTitleStatus: 'Proxy Status',
+        cmdToastTitleTest: 'Connectivity Test',
+        cmdToastTitleLog: 'Recent Route Log',
+        cmdToastTitleMode: 'Proxy Mode Updated',
+        cmdToastTitlePolicy: 'Policy Updated',
+        cmdToastFieldExit: 'Exit node',
+        cmdToastFieldTarget: 'Target',
+        cmdToastFieldAsn: 'Network',
+        cmdToastFieldProvider: 'Provider',
+        cmdToastLogCount: '{n} entries',
+        cmdToastBypassCount: '{n} bypass',
       },
     }
 
@@ -806,18 +874,48 @@ window.__ModuleLoader__.load({
 .dshp-logMeta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-left:13px;font-variant-numeric:tabular-nums}
 .dshp-logTime{font-family:var(--dshp-font-mono);font-size:11px;line-height:17px;color:var(--dsw-alias-label-secondary);opacity:.78;flex:none;margin-left:auto;padding-left:6px;font-variant-numeric:tabular-nums}
 .dshp-strictNote{font-size:12px;line-height:18px;color:var(--dsw-alias-state-warn-primary,#b45309);padding:7px 10px;border-radius:9px;background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 9%,transparent)}
-.dshp-cmdToast{position:fixed;right:20px;bottom:88px;z-index:1000;width:min(440px,calc(100vw - 32px));padding:11px 13px;border-radius:14px;border:1px solid var(--dshp-frost-border);background:var(--dshp-frost-bg);backdrop-filter:blur(28px) saturate(180%);-webkit-backdrop-filter:blur(28px) saturate(180%);box-shadow:var(--dshp-frost-shadow);color:var(--dsw-alias-label-primary);display:flex;flex-direction:column;gap:8px;font-size:13px;line-height:19px}
-.dshp-cmdToastHead{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.dshp-cmdToastLeft{display:inline-flex;align-items:center;gap:7px;min-width:0}
-.dshp-cmdToastCmd{font-family:var(--dshp-font-mono);font-size:12px;font-weight:600;line-height:17px;color:var(--dsw-alias-label-primary)}
-.dshp-cmdToastTag{font-size:11px;line-height:15px;padding:1px 6px;border-radius:6px;background:var(--dshp-fill-control);color:var(--dsw-alias-label-secondary);white-space:nowrap}
-.dshp-cmdToastClose{border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:16px;line-height:16px;padding:2px 5px;border-radius:6px;cursor:pointer}
+@keyframes dshpToastIn{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes dshpSpin{to{transform:rotate(360deg)}}
+@keyframes dshpToastBar{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+.dshp-cmdToast{position:fixed;right:20px;bottom:84px;z-index:1000;width:min(388px,calc(100vw - 32px));padding:13px 15px;border-radius:16px;border:1px solid var(--dshp-frost-border);background:var(--dshp-frost-bg);backdrop-filter:blur(32px) saturate(190%);-webkit-backdrop-filter:blur(32px) saturate(190%);box-shadow:inset 0 1px 0 rgb(255 255 255 / 72%),var(--dshp-frost-shadow);color:var(--dsw-alias-label-primary);display:flex;flex-direction:column;gap:10px;font-size:13px;line-height:19px;overflow:hidden;animation:dshpToastIn .2s cubic-bezier(.16,1,.3,1) both}
+.dshp-cmdToast[data-wide="true"]{width:min(436px,calc(100vw - 32px))}
+[data-ds-dark-theme] .dshp-cmdToast,.dark .dshp-cmdToast{box-shadow:inset 0 1px 0 rgb(255 255 255 / 9%),var(--dshp-frost-shadow)}
+.dshp-cmdToastHead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.dshp-cmdToastLeft{display:flex;align-items:center;gap:9px;min-width:0;flex:1}
+.dshp-cmdToastRight{display:inline-flex;align-items:center;gap:6px;flex:none}
+.dshp-ctIcon{width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex:none;background:var(--dshp-fill-control);color:var(--dsw-alias-label-secondary)}
+.dshp-ctIcon[data-state="active"]{background:color-mix(in srgb,var(--dsw-alias-state-success-primary,#16a34a) 13%,transparent);color:var(--dsw-alias-state-success-primary,#16a34a)}
+.dshp-ctIcon[data-state="error"]{background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#dc2626) 13%,transparent);color:var(--dsw-alias-state-error-primary,#dc2626)}
+.dshp-ctIcon[data-state="warn"]{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 14%,transparent);color:var(--dsw-alias-state-warn-primary,#b45309)}
+.dshp-ctSpinner{width:12px;height:12px;border-radius:50%;border:2px solid color-mix(in srgb,currentColor 26%,transparent);border-top-color:currentColor;animation:dshpSpin .75s linear infinite}
+.dshp-ctTitle{font-size:13px;font-weight:600;line-height:19px;color:var(--dsw-alias-label-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dshp-cmdToastClose{width:24px;height:24px;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary);display:inline-flex;align-items:center;justify-content:center;padding:0;cursor:pointer;transition:background-color .14s ease,color .14s ease}
 .dshp-cmdToastClose:hover{background:var(--dshp-fill-hover);color:var(--dsw-alias-label-primary)}
-.dshp-cmdToastSummary{font-size:13px;line-height:19px;color:var(--dsw-alias-label-primary);word-break:break-word;white-space:pre-wrap}
-.dshp-cmdToastErr .dshp-cmdToastSummary{color:var(--dsw-alias-state-error-primary)}
-.dshp-cmdToastToggle{align-self:flex-start;border:1px solid var(--dshp-hairline);background:var(--dshp-fill-control);color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:16px;padding:3px 9px;border-radius:8px;cursor:pointer;transition:background-color .14s ease,color .14s ease}
+.dshp-ctSub{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);word-break:break-word}
+.dshp-ctErrText{font-size:13px;line-height:19px;color:var(--dsw-alias-state-error-primary,#dc2626);word-break:break-word}
+.dshp-ctGrid{display:flex;flex-direction:column;gap:6px;padding:9px 11px;border-radius:11px;border:1px solid var(--dshp-hairline);background:var(--dshp-glass-bg)}
+.dshp-ctKv{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:12px;line-height:18px}
+.dshp-ctKey{color:var(--dsw-alias-label-secondary);flex:none;white-space:nowrap}
+.dshp-ctVal{color:var(--dsw-alias-label-primary);text-align:right;min-width:0;word-break:break-word;font-weight:500}
+.dshp-ctMono{font-family:var(--dshp-font-mono);font-size:12px;font-variant-numeric:tabular-nums}
+.dshp-ctMuted{color:var(--dsw-alias-label-secondary);font-weight:400}
+.dshp-ctChips{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.dshp-ctChip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:7px;border:1px solid var(--dshp-hairline);background:var(--dshp-fill-subtle);color:var(--dsw-alias-label-secondary);font-size:11px;line-height:16px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dshp-ctChip[data-on="true"]{color:var(--dsw-alias-label-primary);background:var(--dshp-fill-control)}
+.dshp-ctLogList{display:flex;flex-direction:column;gap:5px;max-height:230px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:2px}
+.dshp-ctLogRow{display:flex;flex-direction:column;gap:3px;padding:7px 9px;border-radius:10px;border:1px solid var(--dshp-hairline);background:var(--dshp-glass-bg);font-size:12px;line-height:17px}
+.dshp-ctLogTop{display:flex;align-items:center;gap:6px;min-width:0}
+.dshp-ctLogHost{font-family:var(--dshp-font-mono);font-size:12px;color:var(--dsw-alias-label-primary);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dshp-ctLogBot{display:flex;align-items:center;gap:6px;padding-left:12px;font-size:11px;line-height:15px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
+.dshp-ctLogTime{font-family:var(--dshp-font-mono);margin-left:auto;opacity:.76}
+.dshp-cmdToastSummary{font-size:13px;line-height:19px;color:var(--dsw-alias-label-primary);word-break:break-word}
+.dshp-cmdToastErr .dshp-cmdToastSummary{color:var(--dsw-alias-state-error-primary,#dc2626)}
+.dshp-cmdToastToggle{align-self:flex-start;display:inline-flex;align-items:center;gap:4px;border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:16px;padding:2px 6px;margin-left:-6px;border-radius:7px;cursor:pointer;transition:background-color .14s ease,color .14s ease}
 .dshp-cmdToastToggle:hover{background:var(--dshp-fill-hover);color:var(--dsw-alias-label-primary)}
-.dshp-cmdToastBody{margin:0;padding:8px 10px;border-radius:9px;border:1px solid var(--dshp-hairline);background:var(--dshp-glass-bg);font-family:var(--dshp-font-mono);font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);max-height:240px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+.dshp-cmdToastBody{margin:0;padding:8px 10px;border-radius:10px;border:1px solid var(--dshp-hairline);background:var(--dshp-glass-bg);font-family:var(--dshp-font-mono);font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+.dshp-ctBarWrap{position:absolute;left:0;right:0;bottom:0;height:2px;background:transparent;pointer-events:none}
+.dshp-ctBar{height:100%;width:100%;transform-origin:left center;background:color-mix(in srgb,var(--dsw-alias-label-primary) 22%,transparent);animation-name:dshpToastBar;animation-timing-function:linear;animation-fill-mode:forwards}
+.dshp-cmdToast:hover .dshp-ctBar{animation-play-state:paused}
 `
 
     /** Normalize a raw providers dict from config snapshot. */
@@ -3368,8 +3466,11 @@ window.__ModuleLoader__.load({
                     ? t('providerMetaFallbackTarget')
                     : ''
                 const rowStatus = [baseRowStatus, targetHint].filter(Boolean).join(' · ')
-                const testUrlHint = probeTarget && probeTarget.source !== 'custom' && probeTarget.source !== 'fallback' && probeHost
-                  ? t('providerTestUrlAuto').replace('{host}', probeHost)
+                const autoTargetUrl = probeTarget?.autoUrl || (probeTarget?.source !== 'custom' ? probeTarget?.url : '')
+                const autoTargetSource = probeTarget?.autoSource || (probeTarget?.source !== 'custom' ? probeTarget?.source : 'fallback')
+                const autoTargetHost = autoTargetUrl ? displayHost(autoTargetUrl) : ''
+                const testUrlHint = autoTargetHost && autoTargetSource !== 'fallback'
+                  ? t('providerTestUrlAuto').replace('{host}', autoTargetHost)
                   : t('providerTestUrlFallback')
                 const rowError = provErrors[provider.id] || ''
                 const rowTest = provTestResults[provider.id] || null
@@ -4180,26 +4281,53 @@ window.__ModuleLoader__.load({
         toastExpanded = false
       }
 
-      const scheduleToastDismiss = () => {
+      const scheduleToastDismiss = (delayMs = 8000) => {
         clearToastTimer()
-        if (toastHovered || toastExpanded) return
+        if (toastHovered || toastExpanded || !delayMs || delayMs <= 0) return
         toastTimer = window.setTimeout(() => {
           dismissCommandToast()
-        }, 9000)
+        }, delayMs)
       }
 
-      const showCommandToast = (result, reason) => {
+      const makeSvgIcon = (kind) => {
+        const NS_SVG = 'http://www.w3.org/2000/svg'
+        const svg = document.createElementNS(NS_SVG, 'svg')
+        svg.setAttribute('width', '13')
+        svg.setAttribute('height', '13')
+        svg.setAttribute('viewBox', '0 0 16 16')
+        svg.setAttribute('fill', 'none')
+        svg.setAttribute('aria-hidden', 'true')
+        const path = document.createElementNS(NS_SVG, 'path')
+        path.setAttribute('stroke', 'currentColor')
+        path.setAttribute('stroke-width', '1.8')
+        path.setAttribute('stroke-linecap', 'round')
+        path.setAttribute('stroke-linejoin', 'round')
+        if (kind === 'check') path.setAttribute('d', 'M3.5 8.5L6.5 11.5L12.5 5')
+        else if (kind === 'error') path.setAttribute('d', 'M4.5 4.5L11.5 11.5M11.5 4.5L4.5 11.5')
+        else if (kind === 'warn') path.setAttribute('d', 'M8 4.5V8.5M8 11.3H8.01')
+        else path.setAttribute('d', 'M4.5 4.5L11.5 11.5M11.5 4.5L4.5 11.5')
+        svg.appendChild(path)
+        return svg
+      }
+
+      const mountToastShell = ({
+        title,
+        state = 'active',
+        loading = false,
+        badgeText = '',
+        badgeState = '',
+        wide = false,
+        sticky = false,
+        delayMs = 8000,
+        bodyNodes = [],
+      }) => {
         if (typeof document === 'undefined' || !document.body) return
         dismissCommandToast()
-        const isError = result?.kind === 'error'
-        const rawText = String(result?.text ?? '').trim()
-        const lines = rawText ? rawText.split(/\r?\n/) : []
-        const summaryLine = lines[0] || (isError ? t('cmdToastErr') : t('cmdToastOk'))
-        const detailText = lines.length > 1 ? lines.slice(1).join('\n').trim() : ''
 
         const el = document.createElement('div')
-        el.className = `dshp-cmdToast${isError ? ' dshp-cmdToastErr' : ''}`
-        el.setAttribute('role', isError ? 'alert' : 'status')
+        el.className = `dshp-cmdToast${state === 'error' ? ' dshp-cmdToastErr' : ''}`
+        if (wide) el.setAttribute('data-wide', 'true')
+        el.setAttribute('role', state === 'error' ? 'alert' : 'status')
 
         const head = document.createElement('div')
         head.className = 'dshp-cmdToastHead'
@@ -4207,21 +4335,32 @@ window.__ModuleLoader__.load({
         const left = document.createElement('div')
         left.className = 'dshp-cmdToastLeft'
 
-        const dot = document.createElement('span')
-        dot.className = 'dshp-dot'
-        dot.setAttribute('data-state', isError ? 'error' : 'active')
-        left.appendChild(dot)
+        const iconWrap = document.createElement('span')
+        iconWrap.className = 'dshp-ctIcon'
+        iconWrap.setAttribute('data-state', loading ? 'warn' : state)
+        if (loading) {
+          const spinner = document.createElement('span')
+          spinner.className = 'dshp-ctSpinner'
+          iconWrap.appendChild(spinner)
+        } else {
+          iconWrap.appendChild(makeSvgIcon(state === 'error' ? 'error' : (state === 'warn' ? 'warn' : 'check')))
+        }
+        left.appendChild(iconWrap)
 
-        const cmdLabel = document.createElement('span')
-        cmdLabel.className = 'dshp-cmdToastCmd'
-        cmdLabel.textContent = '/proxy'
-        left.appendChild(cmdLabel)
+        const titleEl = document.createElement('span')
+        titleEl.className = 'dshp-ctTitle'
+        titleEl.textContent = title || '/proxy'
+        left.appendChild(titleEl)
 
-        if (reason === 'empty' || reason === 'streaming') {
-          const tag = document.createElement('span')
-          tag.className = 'dshp-cmdToastTag'
-          tag.textContent = reason === 'streaming' ? t('cmdToastStreamingTag') : t('cmdToastEmptyTag')
-          left.appendChild(tag)
+        const right = document.createElement('div')
+        right.className = 'dshp-cmdToastRight'
+
+        if (badgeText) {
+          const badge = document.createElement('span')
+          badge.className = 'dshp-badge'
+          if (badgeState) badge.setAttribute('data-state', badgeState)
+          badge.textContent = badgeText
+          right.appendChild(badge)
         }
 
         const closeBtn = document.createElement('button')
@@ -4229,38 +4368,27 @@ window.__ModuleLoader__.load({
         closeBtn.className = 'dshp-cmdToastClose'
         closeBtn.setAttribute('aria-label', t('cmdToastClose'))
         closeBtn.title = t('cmdToastClose')
-        closeBtn.textContent = '×'
+        closeBtn.appendChild(makeSvgIcon('close'))
         closeBtn.addEventListener('click', dismissCommandToast)
+        right.appendChild(closeBtn)
 
         head.appendChild(left)
-        head.appendChild(closeBtn)
+        head.appendChild(right)
         el.appendChild(head)
 
-        const summary = document.createElement('div')
-        summary.className = 'dshp-cmdToastSummary'
-        summary.textContent = summaryLine
-        el.appendChild(summary)
+        for (const node of bodyNodes) {
+          if (node) el.appendChild(node)
+        }
 
-        if (detailText) {
-          const body = document.createElement('pre')
-          body.className = 'dshp-cmdToastBody'
-          body.textContent = detailText
-          body.style.display = 'none'
-
-          const toggleBtn = document.createElement('button')
-          toggleBtn.type = 'button'
-          toggleBtn.className = 'dshp-cmdToastToggle'
-          toggleBtn.textContent = t('cmdToastExpand')
-          toggleBtn.addEventListener('click', () => {
-            toastExpanded = !toastExpanded
-            body.style.display = toastExpanded ? 'block' : 'none'
-            toggleBtn.textContent = toastExpanded ? t('cmdToastCollapse') : t('cmdToastExpand')
-            if (toastExpanded) clearToastTimer()
-            else scheduleToastDismiss()
-          })
-
-          el.appendChild(toggleBtn)
-          el.appendChild(body)
+        const autoDismiss = !loading && !sticky && delayMs > 0
+        if (autoDismiss) {
+          const barWrap = document.createElement('div')
+          barWrap.className = 'dshp-ctBarWrap'
+          const bar = document.createElement('div')
+          bar.className = 'dshp-ctBar'
+          bar.style.animationDuration = `${delayMs}ms`
+          barWrap.appendChild(bar)
+          el.appendChild(barWrap)
         }
 
         el.addEventListener('mouseenter', () => {
@@ -4269,12 +4397,94 @@ window.__ModuleLoader__.load({
         })
         el.addEventListener('mouseleave', () => {
           toastHovered = false
-          scheduleToastDismiss()
+          if (autoDismiss) scheduleToastDismiss(delayMs)
         })
 
         document.body.appendChild(el)
         toastEl = el
-        scheduleToastDismiss()
+        if (autoDismiss) scheduleToastDismiss(delayMs)
+      }
+
+      const makeKvRow = (key, value, { mono = false, sub = '' } = {}) => {
+        const row = document.createElement('div')
+        row.className = 'dshp-ctKv'
+        const k = document.createElement('span')
+        k.className = 'dshp-ctKey'
+        k.textContent = key
+        const v = document.createElement('span')
+        v.className = `dshp-ctVal${mono ? ' dshp-ctMono' : ''}`
+        v.textContent = value
+        if (sub) {
+          const s = document.createElement('span')
+          s.className = 'dshp-ctMuted'
+          s.textContent = ` · ${sub}`
+          v.appendChild(s)
+        }
+        row.appendChild(k)
+        row.appendChild(v)
+        return row
+      }
+
+      const makeChip = (text, on = false) => {
+        const chip = document.createElement('span')
+        chip.className = 'dshp-ctChip'
+        if (on) chip.setAttribute('data-on', 'true')
+        chip.textContent = text
+        return chip
+      }
+
+      const showCommandToast = (result, _reason, options = {}) => {
+        const isError = result?.kind === 'error'
+        const rawText = String(result?.text ?? '').trim()
+        const lines = rawText ? rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : []
+        const firstLine = lines[0] || (isError ? t('cmdToastErr') : t('cmdToastOk'))
+        const restLines = lines.slice(1)
+
+        const kvRows = []
+        const plainLines = []
+        for (const line of restLines) {
+          const m = line.match(/^([^:：]{1,18})[:：]\s*(.+)$/)
+          if (m) kvRows.push([m[1].trim(), m[2].trim()])
+          else plainLines.push(line)
+        }
+
+        const nodes = []
+        const summary = document.createElement('div')
+        summary.className = isError ? 'dshp-ctErrText' : 'dshp-cmdToastSummary'
+        summary.textContent = firstLine
+        nodes.push(summary)
+
+        if (kvRows.length > 0) {
+          const grid = document.createElement('div')
+          grid.className = 'dshp-ctGrid'
+          for (const [k, v] of kvRows) {
+            const isMono = /https?:\/\/|socks5:\/\/|\d+\.\d+\.\d+\.\d+|^\d+\s*ms\b/i.test(v)
+            grid.appendChild(makeKvRow(k, v, { mono: isMono }))
+          }
+          nodes.push(grid)
+        }
+
+        if (plainLines.length > 0) {
+          const list = document.createElement('div')
+          list.className = 'dshp-ctGrid'
+          for (const line of plainLines) {
+            const p = document.createElement('div')
+            p.className = 'dshp-ctSub'
+            p.textContent = line
+            list.appendChild(p)
+          }
+          nodes.push(list)
+        }
+
+        const hasDetails = kvRows.length > 0 || plainLines.length > 0
+        mountToastShell({
+          title: options?.title || (isError ? t('cmdToastErr') : t('cmdToastTitleStatus')),
+          state: isError ? 'error' : 'active',
+          loading: Boolean(options?.loading),
+          sticky: hasDetails,
+          delayMs: options?.delayMs || 6000,
+          bodyNodes: nodes,
+        })
       }
 
       const detectCommandFeedbackReason = (sessionId) => {
@@ -4302,13 +4512,93 @@ window.__ModuleLoader__.load({
         return null
       }
 
+      const parseHostTestOutput = (rawText, isError) => {
+        const lines = String(rawText || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+        const head = lines[0] || ''
+        const ok = !isError && /^连通性测试成功/.test(head)
+        const msMatch = head.match(/(\d+)\s*ms/)
+        const statusMatch = head.match(/HTTP\s+(\d{3})/)
+        const routeMatch = head.match(/(?:http\(s\)|socks5|http|https)\s*→\s*([^\s·]+)/i)
+        const exitMatch = head.match(/出口[:：]\s*(.+?)(?:\s*\(([^)]+)\))?(?:\s*\[([^\]]+)\])?$/)
+        let targetUrl = ''
+        let errMsg = ''
+        let providerId = ''
+        for (const l of lines.slice(1)) {
+          const tm = l.match(/^(?:目标地址|目标|探测目标|URL)[:：]\s*([^\s(]+)/i)
+          if (tm) targetUrl = tm[1].trim()
+          const pm = l.match(/供应商[:：]\s*([^,，)]+)/)
+          if (pm) providerId = pm[1].trim()
+          const em = l.match(/^(?:错误|原因)[:：]\s*(.+)$/i)
+          if (em) errMsg = em[1].trim()
+        }
+        if (!ok && !errMsg) {
+          const parts = head.split('·').map((s) => s.trim())
+          errMsg = parts[parts.length - 1] || head
+        }
+        const exit = exitMatch
+          ? {
+              country: exitMatch[1]?.trim() || '',
+              ip: exitMatch[2]?.trim() || '',
+              org: exitMatch[3]?.trim() || '',
+            }
+          : null
+        return {
+          ok,
+          provider: providerId,
+          latencyMs: msMatch ? Number(msMatch[1]) : undefined,
+          status: statusMatch ? Number(statusMatch[1]) : undefined,
+          route: routeMatch ? (head.match(/(socks5|http\(s\)|https?)\s*→/i)?.[1] || 'http') : 'direct',
+          endpoint: routeMatch ? routeMatch[1] : '',
+          exit,
+          url: targetUrl,
+          error: errMsg,
+        }
+      }
+
       const handleProxyCommandResult = (sessionId, result) => {
         if (!result || typeof result !== 'object') return
         const reason = detectCommandFeedbackReason(sessionId)
-        if (reason !== null || result.kind === 'error') {
-          showCommandToast(result, reason)
-        }
+        const shouldShow = reason !== null || result.kind === 'error'
+        const rawText = String(result.text ?? '').trim()
         void routeStore.refresh(false, true)
+        if (!shouldShow) return
+
+        // Route all manually typed `/proxy <subcommand>` outputs into the same structured HUD cards.
+        if (result.kind !== 'error' && /^模式[:：]/.test(rawText)) {
+          const cached = routeStore.getSnapshot()?.status
+          if (cached) showStatusHud(cached)
+          const url = new URL(STATUS_PATH, document.baseURI)
+          fetch(url, { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(8000) })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((st) => { if (st) showStatusHud(st) })
+            .catch(() => {})
+          return
+        }
+        if (/^连通性测试(?:成功|失败)/.test(rawText)) {
+          showTestHud(parseHostTestOutput(rawText, result.kind === 'error'))
+          return
+        }
+        if (result.kind !== 'error' && (/^最近\s*\d+\s*条出站/.test(rawText) || /^暂无出站/.test(rawText))) {
+          const url = new URL(DIAGNOSE_PATH, document.baseURI)
+          fetch(url, {
+            method: 'POST',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action: 'logs', limit: 15 }),
+            signal: AbortSignal.timeout(8000),
+          })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((data) => { showLogHud(Array.isArray(data?.entries) ? data.entries : []) })
+            .catch(() => showCommandToast(result, reason, { title: t('cmdToastTitleLog') }))
+          return
+        }
+        if (result.kind !== 'error' && /^已(?:切换|开启|关闭|清空|更新|设置)/.test(rawText)) {
+          const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+          showSwitchHud(lines[0], lines[1] || '', 'active')
+          return
+        }
+        showCommandToast(result, reason)
       }
 
       ctx.effect(() => {
@@ -4322,11 +4612,259 @@ window.__ModuleLoader__.load({
         }
       }, 'dsh-proxy: /proxy fallback toast')
 
+      const showStatusHud = (st) => {
+        if (!st || typeof st !== 'object') {
+          mountToastShell({ title: t('cmdToastTitleStatus'), state: 'error', delayMs: 6000, bodyNodes: [] })
+          return
+        }
+        const isProxy = Boolean(st.route && st.route !== 'direct')
+        let state = 'active'
+        let badgeText = t('direct')
+        let badgeState = ''
+        if (st.fallbackActive) {
+          state = 'warn'
+          badgeText = t('cmdToastStatusFallback')
+          badgeState = 'warn'
+        } else if (isProxy) {
+          if (st.proxyReachable === false) {
+            state = 'error'
+            badgeText = t('cmdToastStatusOffline')
+            badgeState = 'error'
+          } else {
+            state = 'active'
+            badgeText = t('cmdToastStatusOnline')
+            badgeState = 'active'
+          }
+        }
+
+        const modeLabel = t(st.mode) || String(st.mode || 'direct')
+        const modeVal = st.mode === 'system' && st.source ? `${modeLabel} (${st.source})` : modeLabel
+        let routeVal = t('direct')
+        if (st.fallbackActive) {
+          routeVal = displayEndpoint(st.configuredEndpoint) || t('direct')
+        } else if (isProxy) {
+          const ep = displayEndpoint(st.httpEndpoint || st.httpsEndpoint) || '—'
+          routeVal = `${st.route.toUpperCase()} → ${ep}`
+        }
+
+        const grid = document.createElement('div')
+        grid.className = 'dshp-ctGrid'
+        grid.appendChild(makeKvRow(t('cmdToastStatusMode'), modeVal))
+        grid.appendChild(makeKvRow(t('cmdToastStatusRoute'), routeVal, { mono: isProxy || st.fallbackActive }))
+
+        const sys = st.detectedSystemProxy || st.systemProxy
+        const sysRaw = sys?.endpoint || sys?.http || sys?.https || sys?.all || ''
+        if (sys && sysRaw && sysRaw !== (st.httpEndpoint || st.httpsEndpoint)) {
+          const sysEp = displayEndpoint(sysRaw)
+          grid.appendChild(makeKvRow(t('cmdToastStatusSysProxy'), sysEp, { mono: true, sub: sys.source || '' }))
+        }
+
+        const providers = st.providers && typeof st.providers === 'object' ? Object.entries(st.providers) : []
+        if (providers.length > 0) {
+          const pText = providers
+            .map(([id, p]) => `${id}: ${p?.mode === 'manual' && p?.proxy ? shortProxyLabel(p.proxy) : (t(p?.mode) || p?.mode || 'inherit')}`)
+            .join(' · ')
+          grid.appendChild(makeKvRow(`${t('cmdToastStatusProviders')} (${providers.length})`, pText))
+        }
+
+        const envOn = Boolean(st.exportedEnv ?? st.exportEnv)
+        const bypassCount = typeof st.noProxyCount === 'number'
+          ? st.noProxyCount
+          : (Array.isArray(st.effectiveBypass) ? st.effectiveBypass.length : null)
+        const chips = document.createElement('div')
+        chips.className = 'dshp-ctChips'
+        chips.appendChild(makeChip(`${t('fallbackDirect')} ${st.fallbackDirect !== false ? t('cmdToastStatusOn') : t('cmdToastStatusOff')}`, st.fallbackDirect !== false))
+        chips.appendChild(makeChip(`${t('cmdToastStatusEnv')} ${envOn ? t('cmdToastStatusOn') : t('cmdToastStatusOff')}`, envOn))
+        if (bypassCount !== null) {
+          chips.appendChild(makeChip(t('cmdToastBypassCount').replace('{n}', String(bypassCount)), false))
+        }
+
+        mountToastShell({
+          title: t('cmdToastTitleStatus'),
+          state,
+          badgeText,
+          badgeState,
+          sticky: true,
+          bodyNodes: [grid, chips],
+        })
+      }
+
+      const showTestHud = (res) => {
+        if (!res || typeof res !== 'object') {
+          mountToastShell({ title: t('cmdToastTitleTest'), state: 'error', delayMs: 7000, bodyNodes: [] })
+          return
+        }
+        const ok = Boolean(res.ok)
+        const isProxy = Boolean(res.route && res.route !== 'direct')
+        const routeVal = isProxy
+          ? `${String(res.route).toUpperCase()} → ${displayEndpoint(res.endpoint) || '—'}`
+          : t('direct')
+
+        const badgeParts = []
+        if (typeof res.latencyMs === 'number') badgeParts.push(`${Math.round(res.latencyMs)} ms`)
+        if (res.status) badgeParts.push(`HTTP ${res.status}`)
+        const badgeText = badgeParts.join(' · ') || (ok ? t('cmdToastTestOk') : t('cmdToastTestFail'))
+
+        const nodes = []
+        if (!ok) {
+          const errEl = document.createElement('div')
+          errEl.className = 'dshp-ctErrText'
+          errEl.textContent = probeErrorLabel(t, res)
+          nodes.push(errEl)
+        }
+
+        const grid = document.createElement('div')
+        grid.className = 'dshp-ctGrid'
+        if (res.provider) {
+          const avail = routeStore.getSnapshot()?.status?.availableProviders ?? []
+          const matched = avail.find((p) => p?.id === res.provider)
+          const provLabel = matched?.name && matched.name !== res.provider ? `${matched.name} (${res.provider})` : res.provider
+          grid.appendChild(makeKvRow(t('cmdToastFieldProvider'), provLabel))
+        }
+        grid.appendChild(makeKvRow(t('cmdToastStatusRoute'), routeVal, { mono: isProxy }))
+
+        if (ok && res.exit) {
+          const geoParts = []
+          if (res.exit.country) geoParts.push(res.exit.country)
+          if (res.exit.city) geoParts.push(res.exit.city)
+          else if (res.exit.colo) geoParts.push(`CF ${res.exit.colo}`)
+          const loc = geoParts.join(' · ') || res.exit.ip || '—'
+          grid.appendChild(makeKvRow(t('cmdToastFieldExit'), loc, { sub: geoParts.length && res.exit.ip ? res.exit.ip : '' }))
+          if (res.exit.org) {
+            grid.appendChild(makeKvRow(t('cmdToastFieldAsn'), String(res.exit.org)))
+          }
+        }
+        const probeUrl = res.url || res.targetUrl || ''
+        if (probeUrl) {
+          grid.appendChild(makeKvRow(t('cmdToastFieldTarget'), displayHost(probeUrl), { mono: true }))
+        }
+        nodes.push(grid)
+
+        mountToastShell({
+          title: t('cmdToastTitleTest'),
+          state: ok ? 'active' : 'error',
+          badgeText,
+          badgeState: ok ? 'active' : 'error',
+          sticky: true,
+          bodyNodes: nodes,
+        })
+      }
+
+      const showLogHud = (entries) => {
+        if (!Array.isArray(entries) || entries.length === 0) {
+          const empty = document.createElement('div')
+          empty.className = 'dshp-ctSub'
+          empty.textContent = t('cmdToastLogEmpty')
+          mountToastShell({
+            title: t('cmdToastTitleLog'),
+            state: 'active',
+            delayMs: 5000,
+            bodyNodes: [empty],
+          })
+          return
+        }
+
+        const list = document.createElement('div')
+        list.className = 'dshp-ctLogList'
+        for (const e of entries) {
+          const row = document.createElement('div')
+          row.className = 'dshp-ctLogRow'
+
+          const top = document.createElement('div')
+          top.className = 'dshp-ctLogTop'
+
+          const dot = document.createElement('span')
+          dot.className = 'dshp-dot'
+          const dotState = e?.error ? 'error' : (e?.via === 'fallback-direct' ? 'warn' : (e?.route && e.route !== 'direct' ? 'active' : ''))
+          if (dotState) dot.setAttribute('data-state', dotState)
+          top.appendChild(dot)
+
+          const method = document.createElement('span')
+          method.className = 'dshp-logMethod'
+          method.textContent = String(e?.method || 'GET').toUpperCase()
+          top.appendChild(method)
+
+          const host = document.createElement('span')
+          host.className = 'dshp-ctLogHost'
+          const hostText = String(e?.url || e?.host || '—')
+          host.textContent = hostText
+          host.title = hostText
+          top.appendChild(host)
+
+          const bot = document.createElement('div')
+          bot.className = 'dshp-ctLogBot'
+
+          const viaRaw = e?.via || e?.decision || e?.route || ''
+          const viaKey = viaRaw ? `logViaShort_${String(viaRaw).replaceAll('-', '_')}` : ''
+          const viaText = viaKey && t(viaKey) !== viaKey ? t(viaKey) : (viaRaw || '—')
+          const viaSpan = document.createElement('span')
+          viaSpan.textContent = viaText
+          bot.appendChild(viaSpan)
+
+          const statusText = e?.error ? 'ERR' : (e?.status ? `${e.status}` : '')
+          if (statusText) {
+            const stSpan = document.createElement('span')
+            stSpan.textContent = `· ${statusText}`
+            bot.appendChild(stSpan)
+          }
+          const latencyMs = typeof e?.latencyMs === 'number' ? e.latencyMs : e?.durationMs
+          if (typeof latencyMs === 'number') {
+            const msSpan = document.createElement('span')
+            msSpan.textContent = `· ${Math.round(latencyMs)} ms`
+            bot.appendChild(msSpan)
+          }
+
+          const rawTs = e?.at ?? e?.ts
+          const d = rawTs ? new Date(rawTs) : null
+          const timeText = d && !Number.isNaN(d.getTime())
+            ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`
+            : ''
+          if (timeText) {
+            const timeSpan = document.createElement('span')
+            timeSpan.className = 'dshp-ctLogTime'
+            timeSpan.textContent = timeText
+            bot.appendChild(timeSpan)
+          }
+
+          row.appendChild(top)
+          row.appendChild(bot)
+          list.appendChild(row)
+        }
+
+        mountToastShell({
+          title: t('cmdToastTitleLog'),
+          state: 'active',
+          badgeText: t('cmdToastLogCount').replace('{n}', String(entries.length)),
+          wide: true,
+          sticky: true,
+          bodyNodes: [list],
+        })
+      }
+
+      const showSwitchHud = (title, subtitle, state = 'active', badgeText = '') => {
+        const nodes = []
+        if (subtitle) {
+          const sub = document.createElement('div')
+          sub.className = 'dshp-ctSub dshp-ctMono'
+          sub.textContent = subtitle
+          nodes.push(sub)
+        }
+        mountToastShell({
+          title,
+          state,
+          badgeText,
+          badgeState: badgeText ? state : '',
+          delayMs: 4500,
+          bodyNodes: nodes,
+        })
+      }
+
       // Native `/proxy` bare-invocation quick picker via `commandUi.decorate` (DSH 0.4+).
+      // Executes purely on the client via HTTP routes & config scope so it never writes
+      // `command/run` / `command/done` rows into conversation history.
       // Typing `/proxy <args>` still goes straight to the Host command handler.
-      ctx.inject(['commandUi', 'remote', 'remote:commands'], (cmdUiCtx) => {
+      ctx.inject(['commandUi'], (cmdUiCtx) => {
         const commandUi = cmdUiCtx.commandUi
-        const remoteCommands = cmdUiCtx.remote?.commands
         if (typeof commandUi?.decorate !== 'function') return
         cmdUiCtx.effect(() => commandUi.decorate({
           name: 'proxy',
@@ -4344,71 +4882,120 @@ window.__ModuleLoader__.load({
               const manualDetail = hasManual
                 ? shortProxyLabel(cfg.proxy)
                 : t('cmdOptManualNeedUrl')
-              const groupInspect = { name: 'inspect', label: t('cmdGroupInspect') }
-              const groupMode = { name: 'mode', label: t('cmdGroupMode') }
-              const groupPolicy = { name: 'policy', label: t('cmdGroupPolicy') }
               return [
                 {
                   id: 'status',
                   label: t('cmdOptStatus'),
                   detail: t('cmdOptStatusDetail'),
-                  group: groupInspect,
                 },
                 {
                   id: 'test',
                   label: t('cmdOptTest'),
                   detail: t('cmdOptTestDetail'),
-                  group: groupInspect,
                 },
                 {
                   id: 'log',
                   label: t('cmdOptLog'),
                   detail: t('cmdOptLogDetail'),
-                  group: groupInspect,
                 },
                 {
                   id: 'direct',
                   label: t('cmdOptDirect'),
-                  detail: t('cmdOptDirectDetail'),
-                  group: groupMode,
-                  active: cfg.mode === 'direct',
+                  detail: `${cfg.mode === 'direct' ? t('cmdOptCurrentPrefix') : ''}${t('cmdOptDirectDetail')}`,
                 },
                 {
                   id: 'system',
                   label: t('cmdOptSystem'),
-                  detail: t('cmdOptSystemDetail'),
-                  group: groupMode,
-                  active: cfg.mode === 'system',
+                  detail: `${cfg.mode === 'system' ? t('cmdOptCurrentPrefix') : ''}${t('cmdOptSystemDetail')}`,
                 },
                 {
                   id: 'manual',
                   label: t('cmdOptManual'),
-                  detail: manualDetail,
-                  group: groupMode,
-                  active: cfg.mode === 'manual',
+                  detail: `${cfg.mode === 'manual' ? t('cmdOptCurrentPrefix') : ''}${manualDetail}`,
                 },
                 {
                   id: cfg.fallbackDirect ? 'fallback off' : 'fallback on',
                   label: cfg.fallbackDirect ? t('cmdOptFallbackOff') : t('cmdOptFallbackOn'),
                   detail: cfg.fallbackDirect ? t('cmdOptFallbackOffDetail') : t('cmdOptFallbackOnDetail'),
-                  group: groupPolicy,
                 },
               ]
             },
             onSelect: async (option, session) => {
-              const line = `/proxy ${option.id}`
-              if (typeof remoteCommands?.execute === 'function' && session?.sessionId) {
-                const res = await remoteCommands.execute(session.sessionId, line, [])
-                if (res?.ok && res.value?.result) {
-                  handleProxyCommandResult(session.sessionId, res.value.result)
-                } else if (res && !res.ok) {
-                  showCommandToast({ kind: 'error', text: res.error?.message || t('saveFailed') }, detectCommandFeedbackReason(session.sessionId))
+              const id = String(option?.id || '')
+              try {
+                if (id === 'status') {
+                  const url = new URL(STATUS_PATH, document.baseURI)
+                  url.searchParams.set('refresh', '1')
+                  const res = await fetch(url, { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(8000) })
+                  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+                  const st = await res.json()
+                  void routeStore.refresh(false, true)
+                  showStatusHud(st)
+                  return
                 }
-                return
-              }
-              if (MODES.includes(option.id)) {
-                await scope.set('mode', option.id)
-                void routeStore.refresh(false, true)
+                if (id === 'test') {
+                  const cfg = fromSnapshot(scope.getSnapshot())
+                  mountToastShell({ title: t('cmdToastTesting'), loading: true })
+                  const url = new URL(TEST_PATH, document.baseURI)
+                  const res = await fetch(url, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify({
+                      includeExit: cfg.detectExitIp !== false,
+                      useDefaultProvider: true,
+                      ...(session?.sessionId ? { sessionId: session.sessionId } : {}),
+                    }),
+                    signal: AbortSignal.timeout(15000),
+                  })
+                  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+                  const data = await res.json()
+                  void routeStore.refresh(false, true)
+                  showTestHud(data)
+                  return
+                }
+                if (id === 'log') {
+                  const url = new URL(DIAGNOSE_PATH, document.baseURI)
+                  const res = await fetch(url, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify({ action: 'logs', limit: 15 }),
+                    signal: AbortSignal.timeout(8000),
+                  })
+                  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+                  const data = await res.json()
+                  const entries = Array.isArray(data?.entries) ? data.entries : []
+                  showLogHud(entries)
+                  return
+                }
+                if (MODES.includes(id)) {
+                  const cfg = fromSnapshot(scope.getSnapshot())
+                  if (id === 'manual' && !proxyValid(cfg.proxy)) {
+                    showSwitchHud(t('cmdOptManual'), t('cmdOptManualNeedUrl'), 'error')
+                    return
+                  }
+                  await scope.set('mode', id)
+                  await routeStore.refresh(id === 'system', true)
+                  const st = routeStore.getSnapshot()?.status
+                  const modeLabel = t(id) || id
+                  const title = t('cmdToastModeSwitched').replace('{mode}', modeLabel)
+                  let routeSub = t('direct')
+                  if (st?.fallbackActive) routeSub = `${t('cmdToastStatusFallback')} · ${displayEndpoint(st.configuredEndpoint)}`
+                  else if (st?.route && st.route !== 'direct') routeSub = `${String(st.route).toUpperCase()} → ${displayEndpoint(st.httpEndpoint || st.httpsEndpoint)}`
+                  showSwitchHud(title, routeSub, st?.fallbackActive ? 'warn' : 'active')
+                  return
+                }
+                if (id === 'fallback on' || id === 'fallback off') {
+                  const enable = id === 'fallback on'
+                  await scope.set('fallbackDirect', enable)
+                  void routeStore.refresh(false, true)
+                  showSwitchHud(enable ? t('cmdToastFallbackOn') : t('cmdToastFallbackOff'), '', 'active')
+                }
+              } catch (err) {
+                showSwitchHud(t('cmdToastErr'), err?.message || t('saveFailed'), 'error')
               }
             },
           },
