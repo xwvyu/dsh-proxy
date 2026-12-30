@@ -13,10 +13,11 @@ window.__ModuleLoader__.load({
     const h = React.createElement
     const memo = typeof React.memo === 'function' ? React.memo : (comp) => comp
     const NS = 'dsh-proxy'
-    const CLIENT_VERSION = '0.5.3'
+    const CLIENT_VERSION = '0.5.4'
     const STATUS_PATH = 'api/dsh-proxy/status'
     const TEST_PATH = 'api/dsh-proxy/test'
     const DIAGNOSE_PATH = 'api/dsh-proxy/diagnose'
+    const COMMAND_PATH = 'api/dsh-proxy/command'
     const EMPTY_LIST = []
     const MODES = ['direct', 'system', 'manual']
     const PROVIDER_MODES = ['inherit', 'direct', 'system', 'manual']
@@ -87,8 +88,8 @@ window.__ModuleLoader__.load({
         rangeReset: '恢复默认',
         loopbackAddPlaceholder: 'host.docker.internal, [::1]:11434',
         lanAddPlaceholder: '192.168.10.0/24, fd00::/8, *.lan',
-        rangeLoopbackDisabled: '当前未勾选「本地回环始终直连」，以下规则暂不生效',
-        rangeLanDisabled: '当前未勾选「局域网地址始终直连」，以下规则暂不生效',
+        rangeLoopbackDisabled: '当前未勾选「本地回环直连」，以下规则暂不生效',
+        rangeLanDisabled: '当前未勾选「局域网直连」，以下规则暂不生效',
         rangeRemoveRule: '移除规则',
         exitSourcesBtn: '出口源',
         exitSourcesBtnModified: '出口源（已改）',
@@ -173,6 +174,8 @@ window.__ModuleLoader__.load({
         fallbackActiveNotice: '代理不可达，已自动回退直连',
         networkOffline: '本机网络已断开',
         bypassCountLabel: '条绕过',
+        proxyHostsCountLabel: '条仅代理',
+        proxyHostsListTitle: '当前仅走代理名单',
         bypassListTitle: '当前生效绕过规则',
         bypassListSystem: '系统代理自带',
         bypassListCustom: '额外直连地址',
@@ -233,7 +236,6 @@ window.__ModuleLoader__.load({
         diagRunBtn: '测试',
         diagTesting: '测试中…',
         diagInvalidUrl: '请输入有效的域名或 HTTP(S) URL',
-        test_invalid_url: '请输入有效的域名或 HTTP(S) URL',
         diagDecision_proxied: '未命中绕过规则 → 走代理转发',
         diagDecision_bypass_loopback: '命中本地回环直连',
         diagDecision_bypass_lan: '命中局域网直连',
@@ -261,6 +263,9 @@ window.__ModuleLoader__.load({
         logViaShort_system_direct: '直连 · 系统关',
         logViaShort_only_direct: '直连 · 未命中',
         logViaShort_direct_mode: '直连',
+        cmdLabel: '网络代理',
+        cmdDescription: '查看、测试、诊断或切换出站网络代理（status / why / log / direct / system / manual / test / fallback / provider）',
+        cmdArgHint: 'status | test [url] | why <url> | log | direct | system | manual <url> | fallback <on|off> | provider <id> <mode>',
         cmdSearchPlaceholder: '选择代理操作…',
         cmdSearchEmpty: '无可用代理操作',
         cmdSearchNoResults: '没有匹配的代理操作',
@@ -292,6 +297,7 @@ window.__ModuleLoader__.load({
         cmdToastOk: '执行完成',
         cmdToastErr: '执行失败',
         cmdToastTesting: '正在测试代理连通性…',
+        cmdToastRunning: '正在执行 /proxy 命令…',
         cmdToastLogEmpty: '暂无出站路由日志',
         cmdToastLogTitle: '最近 {n} 条出站路由日志',
         cmdToastModeSwitched: '已切换全局代理模式：{mode}',
@@ -324,6 +330,7 @@ window.__ModuleLoader__.load({
         cmdToastFieldProvider: '提供商',
         cmdToastLogCount: '{n} 条',
         cmdToastBypassCount: '绕过 {n} 条',
+        cmdToastProxyHostsCount: '仅代理 {n} 条',
       },
       en: {
         title: 'Network proxy',
@@ -450,6 +457,8 @@ window.__ModuleLoader__.load({
         fallbackActiveNotice: 'proxy unreachable, fell back to direct',
         networkOffline: 'Network disconnected',
         bypassCountLabel: 'bypass',
+        proxyHostsCountLabel: 'proxied',
+        proxyHostsListTitle: 'Active proxy allowlist',
         bypassListTitle: 'Active bypass rules',
         bypassListSystem: 'From system proxy',
         bypassListCustom: 'Custom bypass hosts',
@@ -510,7 +519,6 @@ window.__ModuleLoader__.load({
         diagRunBtn: 'Test',
         diagTesting: 'Testing…',
         diagInvalidUrl: 'Enter a valid domain or HTTP(S) URL',
-        test_invalid_url: 'Enter a valid domain or HTTP(S) URL',
         diagDecision_proxied: 'No bypass matched → routed via proxy',
         diagDecision_bypass_loopback: 'Matched loopback bypass',
         diagDecision_bypass_lan: 'Matched LAN bypass',
@@ -538,6 +546,9 @@ window.__ModuleLoader__.load({
         logViaShort_system_direct: 'Direct · OS off',
         logViaShort_only_direct: 'Direct · Unlisted',
         logViaShort_direct_mode: 'Direct',
+        cmdLabel: 'Network proxy',
+        cmdDescription: 'Inspect, test, diagnose, or switch outbound proxy (status / why / log / direct / system / manual / test / fallback / provider)',
+        cmdArgHint: 'status | test [url] | why <url> | log | direct | system | manual <url> | fallback <on|off> | provider <id> <mode>',
         cmdSearchPlaceholder: 'Choose proxy action…',
         cmdSearchEmpty: 'No proxy actions available',
         cmdSearchNoResults: 'No matching proxy actions',
@@ -569,6 +580,7 @@ window.__ModuleLoader__.load({
         cmdToastOk: 'Done',
         cmdToastErr: 'Failed',
         cmdToastTesting: 'Testing proxy connectivity…',
+        cmdToastRunning: 'Running /proxy command…',
         cmdToastLogEmpty: 'No outbound request logs yet',
         cmdToastLogTitle: 'Recent {n} outbound request logs',
         cmdToastModeSwitched: 'Global proxy mode switched: {mode}',
@@ -601,11 +613,12 @@ window.__ModuleLoader__.load({
         cmdToastFieldProvider: 'Provider',
         cmdToastLogCount: '{n} entries',
         cmdToastBypassCount: '{n} bypass',
+        cmdToastProxyHostsCount: 'only {n} hosts',
       },
     }
 
     const CSS = `
-.dshp-row,.dshp-menu,.dshp-ddMenu,.dshp-cmdToast{
+.dshp-row,.dshp-menu,.dshp-ddMenu,.dshp-cmdToast,.dshp-quick,.dshp-quickError{
   --dshp-font-sans:var(--dsw-font-family,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",sans-serif);
   --dshp-font-mono:var(--ds-font-family-code,ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,"Liberation Mono",monospace);
   --dshp-fill-subtle:color-mix(in srgb,var(--dsw-alias-label-primary) 4.2%,transparent);
@@ -621,9 +634,10 @@ window.__ModuleLoader__.load({
   --dshp-glass-shadow:inset 0 1px 0 rgb(255 255 255 / 92%),0 2px 10px -4px rgb(0 0 0 / 7%);
   --dshp-input-bg:var(--dsw-alias-bg-overlay);
   --dshp-input-focus-bg:var(--dsw-alias-bg-overlay);
+  --dshp-warn-text:var(--dsw-alias-state-warn-primary,#b45309);
   font-family:var(--dshp-font-sans);
 }
-[data-ds-dark-theme] .dshp-row,[data-ds-dark-theme] .dshp-menu,[data-ds-dark-theme] .dshp-ddMenu,[data-ds-dark-theme] .dshp-cmdToast,.dark .dshp-row,.dark .dshp-menu,.dark .dshp-ddMenu,.dark .dshp-cmdToast{
+[data-ds-dark-theme] .dshp-row,[data-ds-dark-theme] .dshp-menu,[data-ds-dark-theme] .dshp-ddMenu,[data-ds-dark-theme] .dshp-cmdToast,[data-ds-dark-theme] .dshp-quick,[data-ds-dark-theme] .dshp-quickError,.dark .dshp-row,.dark .dshp-menu,.dark .dshp-ddMenu,.dark .dshp-cmdToast,.dark .dshp-quick,.dark .dshp-quickError{
   --dshp-fill-subtle:rgb(255 255 255 / 4%);
   --dshp-fill-control:rgb(255 255 255 / 7.5%);
   --dshp-fill-hover:rgb(255 255 255 / 12%);
@@ -637,6 +651,7 @@ window.__ModuleLoader__.load({
   --dshp-glass-shadow:inset 0 1px 0 rgb(255 255 255 / 8%),0 8px 22px -8px rgb(0 0 0 / 45%);
   --dshp-input-bg:rgb(0 0 0 / 26%);
   --dshp-input-focus-bg:rgb(0 0 0 / 36%);
+  --dshp-warn-text:var(--dsw-alias-state-warn-primary,#fbbf24);
 }
 .dshp-row{display:flex;flex-direction:column;gap:18px;padding:4px 0 8px;font-size:13px;color:var(--dsw-alias-label-primary)}
 .dshp-row-legacy{padding:12px 0 20px;border-bottom:1px solid var(--dshp-hairline)}
@@ -667,7 +682,7 @@ window.__ModuleLoader__.load({
 .dshp-badge{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:500;line-height:17px;background:var(--dshp-fill-control);color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
 .dshp-badge[data-state="active"]{background:color-mix(in srgb,var(--dsw-alias-state-success-primary,#16a34a) 11%,transparent);color:var(--dsw-alias-state-success-primary,#16a34a)}
 .dshp-badge[data-state="error"]{background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#dc2626) 11%,transparent);color:var(--dsw-alias-state-error-primary,#dc2626)}
-.dshp-badge[data-state="warn"]{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 12%,transparent);color:var(--dsw-alias-state-warn-primary,#b45309)}
+.dshp-badge[data-state="warn"]{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 12%,transparent);color:var(--dshp-warn-text)}
 .dshp-monoPillMuted{opacity:.65;text-decoration:line-through}
 .dshp-dot{width:6px;height:6px;border-radius:50%;flex:none;background:var(--dsw-alias-state-idle-primary,#9ca3af)}
 .dshp-dot[data-state="active"]{background:var(--dsw-alias-state-success-primary,#16a34a)}
@@ -697,7 +712,7 @@ window.__ModuleLoader__.load({
 .dshp-rangePanel .dshp-input{background:var(--dshp-input-bg)}
 .dshp-textarea{min-height:66px;resize:vertical}
 .dshp-dd{position:relative;display:inline-flex}
-.dshp-ddTrigger{display:inline-flex;align-items:center;gap:5px;padding:4.5px 10px 4.5px 11px;border-radius:8px;border:0;background:var(--dshp-fill-control);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;font-weight:500;line-height:18px;cursor:pointer;white-space:nowrap;transition:background-color .14s ease}
+.dshp-ddTrigger{display:inline-flex;align-items:center;gap:5px;padding:5px 10px 5px 11px;border-radius:8px;border:0;background:var(--dshp-fill-control);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;font-weight:500;line-height:18px;cursor:pointer;white-space:nowrap;transition:background-color .14s ease}
 .dshp-ddTrigger:hover:not(:disabled),.dshp-ddTrigger[aria-expanded="true"]{background:var(--dshp-fill-hover)}
 .dshp-ddTrigger:disabled{opacity:.5;cursor:default}
 .dshp-ddMenu{position:fixed;z-index:999;min-width:210px;padding:5px;border-radius:16px;border:1px solid var(--dshp-frost-border);background:var(--dshp-frost-bg);backdrop-filter:blur(28px) saturate(180%);-webkit-backdrop-filter:blur(28px) saturate(180%);box-shadow:var(--dshp-frost-shadow);display:flex;flex-direction:column}
@@ -724,14 +739,12 @@ window.__ModuleLoader__.load({
 .dshp-suggestToken{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:999px;border:1px dashed var(--dshp-hairline-strong);background:transparent;color:var(--dsw-alias-label-secondary);font-family:var(--dshp-font-mono);font-size:12px;line-height:16px;cursor:pointer;white-space:nowrap;transition:background-color .14s ease,color .14s ease,border-color .14s ease}
 .dshp-suggestToken:hover:not(:disabled){border-style:solid;border-color:transparent;background:var(--dshp-fill-control);color:var(--dsw-alias-label-primary)}
 .dshp-suggestToken:disabled{opacity:.45;cursor:default}
-.dshp-checks{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px}
 .dshp-check{position:relative;display:inline-flex;align-items:center;gap:7px;color:var(--dsw-alias-label-secondary);font-size:13px;line-height:19px;cursor:pointer;user-select:none;transition:color .14s ease;border-radius:6px}
 .dshp-check:hover,.dshp-check[data-checked="true"]{color:var(--dsw-alias-label-primary)}
 .dshp-check[data-disabled="true"]{cursor:default;opacity:.55}
 .dshp-checkNative{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
-.dshp-checkBox{width:15px;height:15px;border-radius:4.5px;border:1.25px solid var(--dshp-hairline-strong);background:transparent;display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--dsw-alias-label-primary-inverted,#fff);transition:background-color .14s ease,border-color .14s ease}
+.dshp-checkBox{width:15px;height:15px;border-radius:5px;border:1px solid var(--dshp-hairline-strong);background:transparent;display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--dsw-alias-label-primary-inverted,#fff);transition:background-color .14s ease,border-color .14s ease}
 .dshp-check[data-checked="true"] .dshp-checkBox{background:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-label-primary)}
-.dshp-checkActions{margin-left:auto;display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
 .dshp-rangeToggle{margin-left:0}
 .dshp-rangePanel{display:flex;flex-direction:column;gap:12px;padding:12px 14px;border-radius:12px;background:var(--dshp-fill-subtle);border:1px solid var(--dshp-hairline)}
 .dshp-rangeBlock{display:flex;flex-direction:column;gap:8px}
@@ -742,14 +755,9 @@ window.__ModuleLoader__.load({
 .dshp-rangeBadge{font-size:12px;line-height:16px;padding:1px 8px;border-radius:999px;background:var(--dshp-fill-control);color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
 .dshp-rangeBadgeCustom{color:var(--dsw-alias-label-primary);font-weight:500}
 .dshp-rangeDim{opacity:.55}
-.dshp-telemetry{display:flex;align-items:center;justify-content:space-between;gap:14px;padding-top:14px;border-top:1px solid var(--dshp-hairline);flex-wrap:wrap}
-.dshp-telemetryLeft{display:flex;flex-direction:column;gap:5px;min-width:0;flex:1}
-.dshp-telemetryRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .dshp-telemetryMain{font-size:13px;font-weight:500;color:var(--dsw-alias-label-primary);line-height:19px}
 .dshp-monoPill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:6px;background:var(--dshp-fill-control);font-family:var(--dshp-font-mono);font-size:12px;line-height:17px;color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums}
-.dshp-metaMuted{font-size:12px;color:var(--dsw-alias-label-secondary);line-height:18px;letter-spacing:.01em;padding-left:14px;font-variant-numeric:tabular-nums}
-.dshp-statusActions{display:inline-flex;align-items:center;gap:6px;flex:none;flex-wrap:wrap}
-.dshp-pillBtn{display:inline-flex;align-items:center;gap:5px;padding:4.5px 11px;border-radius:8px;border:0;background:var(--dshp-fill-control);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;font-weight:500;line-height:18px;cursor:pointer;white-space:nowrap;transition:background-color .14s ease,color .14s ease}
+.dshp-pillBtn{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:8px;border:0;background:var(--dshp-fill-control);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;font-weight:500;line-height:18px;cursor:pointer;white-space:nowrap;transition:background-color .14s ease,color .14s ease}
 .dshp-pillBtn:hover:not(:disabled),.dshp-pillBtn[aria-expanded="true"]{background:var(--dshp-fill-hover)}
 .dshp-pillBtn:disabled{opacity:.5;cursor:default}
 .dshp-pillBtnGhost{background:transparent;color:var(--dsw-alias-label-secondary)}
@@ -759,7 +767,7 @@ window.__ModuleLoader__.load({
 .dshp-linkBtn{display:inline-flex;align-items:center;gap:4px;border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;font-weight:500;padding:3px 8px;border-radius:7px;cursor:pointer;white-space:nowrap;transition:background-color .14s ease,color .14s ease}
 .dshp-linkBtn:hover:not(:disabled){color:var(--dsw-alias-label-primary);background:var(--dshp-fill-control)}
 .dshp-linkBtn:disabled{opacity:.5;cursor:default}
-.dshp-testRes{display:flex;flex-direction:column;gap:7px;padding:10px 13px;border-radius:12px;border:1px solid var(--dshp-glass-border);background:var(--dshp-glass-bg);backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);box-shadow:var(--dshp-glass-shadow);color:var(--dsw-alias-label-primary);font-size:12px;line-height:18px;font-variant-numeric:tabular-nums}
+.dshp-testRes{display:flex;flex-direction:column;gap:7px;padding:10px 13px;border-radius:12px;border:1px solid var(--dshp-glass-border);background:var(--dshp-glass-bg);box-shadow:var(--dshp-glass-shadow);color:var(--dsw-alias-label-primary);font-size:12px;line-height:18px;font-variant-numeric:tabular-nums}
 .dshp-testOk .dshp-dot{box-shadow:0 0 0 3px color-mix(in srgb,var(--dsw-alias-state-success-primary,#16a34a) 16%,transparent)}
 .dshp-testErr{border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary,#dc2626) 24%,var(--dshp-glass-border))}
 .dshp-testErr .dshp-dot{box-shadow:0 0 0 3px color-mix(in srgb,var(--dsw-alias-state-error-primary,#dc2626) 18%,transparent)}
@@ -772,7 +780,7 @@ window.__ModuleLoader__.load({
 .dshp-testChip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:7px;border:1px solid var(--dshp-hairline);background:var(--dshp-fill-subtle);font-family:var(--dshp-font-mono);font-size:12px;line-height:16px;color:var(--dsw-alias-label-secondary)}
 .dshp-testChipGeo{color:var(--dsw-alias-label-primary);background:var(--dshp-fill-control);font-weight:500}
 .dshp-testChipMuted{font-family:var(--dshp-font-sans);color:var(--dsw-alias-label-secondary);opacity:.78}
-.dshp-testChipWarn{font-family:var(--dshp-font-sans);color:var(--dsw-alias-state-warn-primary,#b45309);border-color:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 24%,var(--dshp-hairline));background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 8%,transparent)}
+.dshp-testChipWarn{font-family:var(--dshp-font-sans);color:var(--dshp-warn-text);border-color:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 24%,var(--dshp-hairline));background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 8%,transparent)}
 .dshp-testSub{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;font-family:var(--dshp-font-mono);font-size:12px;line-height:17px;color:var(--dsw-alias-label-secondary)}
 .dshp-testRoute{display:inline-flex;align-items:center;gap:5px;min-width:0;flex-wrap:wrap;word-break:break-all}
 .dshp-testViaText{font-family:var(--dshp-font-sans)}
@@ -780,7 +788,7 @@ window.__ModuleLoader__.load({
 .dshp-testIp{color:var(--dsw-alias-label-primary);opacity:.82;white-space:nowrap}
 .dshp-testTag{font-family:var(--dshp-font-sans);font-size:12px;color:var(--dsw-alias-label-secondary);opacity:.85}
 .dshp-testDetailErr{font-family:var(--dshp-font-mono);font-size:12px;line-height:17px;color:var(--dsw-alias-label-secondary);word-break:break-word}
-.dshp-error{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--dsw-alias-state-error-primary,#dc2626) 22%,var(--dshp-glass-border));background:var(--dshp-glass-bg);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);box-shadow:var(--dshp-glass-shadow);color:var(--dsw-alias-label-primary);font-size:12px;line-height:18px}
+.dshp-error{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--dsw-alias-state-error-primary,#dc2626) 22%,var(--dshp-glass-border));background:var(--dshp-glass-bg);box-shadow:var(--dshp-glass-shadow);color:var(--dsw-alias-label-primary);font-size:12px;line-height:18px}
 .dshp-error .dshp-dot{box-shadow:0 0 0 3px color-mix(in srgb,var(--dsw-alias-state-error-primary,#dc2626) 16%,transparent)}
 .dshp-section{display:flex;flex-direction:column;gap:10px}
 .dshp-sectionHead{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
@@ -809,7 +817,6 @@ window.__ModuleLoader__.load({
 .dshp-provOverrideBody .dshp-segBtn:not([data-active="true"]){color:var(--dsw-alias-label-primary);opacity:.72}
 .dshp-provOverrideBody .dshp-fieldLabel{font-weight:600}
 .dshp-provOverrideBody .dshp-fieldSub{color:var(--dsw-alias-label-secondary);opacity:.95}
-.dshp-provOverrideHead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .dshp-switchWrap{display:inline-flex;align-items:center;gap:7px;border:0;background:transparent;padding:2px 0;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;font-weight:500;line-height:18px;cursor:pointer;white-space:nowrap;transition:color .14s ease}
 .dshp-switchWrap:hover:not(:disabled),.dshp-switchWrap[aria-checked="true"]{color:var(--dsw-alias-label-primary)}
 .dshp-switchWrap:disabled{cursor:default;opacity:.5}
@@ -818,8 +825,8 @@ window.__ModuleLoader__.load({
 .dshp-switchThumb{position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:var(--dsw-alias-label-primary-inverted,#fff);box-shadow:0 1px 2px rgb(0 0 0 / 20%);transition:transform .16s ease}
 .dshp-switchWrap[aria-checked="true"] .dshp-switchThumb{transform:translateX(13px)}
 .dshp-switchWrap:focus-visible{outline:2px solid var(--dsw-alias-label-primary);outline-offset:2px;border-radius:6px}
-.dshp-restartBanner{display:flex;align-items:center;gap:8px;padding:9px 13px;border-radius:11px;background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 10%,transparent);color:var(--dsw-alias-state-warn-primary,#b45309);font-size:12px;font-weight:500;line-height:17px}
-.dshp-menuRestart{margin:2px 4px 4px;padding:7px 10px;border-radius:10px;background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 12%,transparent);color:var(--dsw-alias-state-warn-primary,#b45309);font-size:12px;font-weight:500;line-height:17px}
+.dshp-restartBanner{display:flex;align-items:center;gap:8px;padding:9px 13px;border-radius:11px;background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 10%,transparent);color:var(--dshp-warn-text);font-size:12px;font-weight:500;line-height:17px}
+.dshp-menuRestart{margin:2px 4px 4px;padding:7px 10px;border-radius:10px;background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 12%,transparent);color:var(--dshp-warn-text);font-size:12px;font-weight:500;line-height:17px}
 .dshp-iconBtn{border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:15px;line-height:1;width:24px;height:24px;border-radius:50%;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:background-color .14s ease,color .14s ease}
 .dshp-iconBtn:hover:not(:disabled){background:var(--dshp-fill-control);color:var(--dsw-alias-label-primary)}
 .dshp-iconBtn:disabled{opacity:.45;cursor:default}
@@ -834,21 +841,21 @@ window.__ModuleLoader__.load({
 .dshp-quickBtn:hover:not(:disabled),.dshp-quickBtn[aria-expanded="true"]{background:var(--dsw-alias-bg-layer-2)}
 .dshp-quickBtn:disabled{cursor:default;opacity:.55}
 .dshp-quickIcon{position:relative;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px}
-.dshp-quickDot{position:absolute;right:-1px;bottom:-1px;width:6.5px;height:6.5px;border-radius:50%;border:1.5px solid var(--dsw-specific-sidebar-fill);background:var(--dsw-alias-state-idle-primary)}
-.dshp-quick[data-state="active"] .dshp-quickDot{background:var(--dsw-alias-state-success-primary)}
-.dshp-quick[data-state="error"] .dshp-quickDot{background:var(--dsw-alias-state-error-primary)}
+.dshp-quickDot{position:absolute;right:-1px;bottom:-1px;width:7px;height:7px;border-radius:50%;border:2px solid var(--dsw-specific-sidebar-fill,#fff);background:var(--dsw-alias-state-idle-primary,#9ca3af)}
+.dshp-quick[data-state="active"] .dshp-quickDot{background:var(--dsw-alias-state-success-primary,#16a34a)}
+.dshp-quick[data-state="error"] .dshp-quickDot{background:var(--dsw-alias-state-error-primary,#dc2626)}
 .dshp-quick[data-state="restart"] .dshp-quickDot,.dshp-quick[data-state="warn"] .dshp-quickDot{background:var(--dsw-alias-state-warn-primary,#d97706)}
-.dshp-quickError{position:absolute;bottom:44px;left:0;z-index:60;width:max-content;max-width:240px;padding:7px 11px;border-radius:12px;background:var(--dshp-frost-bg);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid var(--dshp-frost-border);color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:17px;box-shadow:var(--dshp-frost-shadow);cursor:pointer}
-.dshp-menu{position:fixed;z-index:999;min-width:236px;max-width:296px;padding:6px;border-radius:18px;border:1px solid var(--dshp-frost-border);background:var(--dshp-frost-bg);backdrop-filter:blur(32px) saturate(180%);-webkit-backdrop-filter:blur(32px) saturate(180%);box-shadow:var(--dshp-frost-shadow);display:flex;flex-direction:column}
+.dshp-quickError{position:absolute;bottom:44px;left:0;z-index:998;width:max-content;max-width:min(240px,calc(100vw - 24px));padding:7px 11px;border-radius:12px;background:var(--dshp-frost-bg);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid var(--dshp-frost-border);color:var(--dsw-alias-state-error-primary,#dc2626);font-size:12px;line-height:17px;box-shadow:var(--dshp-frost-shadow);cursor:pointer}
+.dshp-menu{position:fixed;z-index:999;min-width:236px;max-width:296px;max-height:calc(100vh - 16px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:6px;border-radius:18px;border:1px solid var(--dshp-frost-border);background:var(--dshp-frost-bg);backdrop-filter:blur(32px) saturate(180%);-webkit-backdrop-filter:blur(32px) saturate(180%);box-shadow:var(--dshp-frost-shadow);display:flex;flex-direction:column}
 .dshp-menuHeader{display:flex;flex-direction:column;gap:3px;padding:8px 12px 9px}
 .dshp-menuTitleRow{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .dshp-menuTitle{color:var(--dsw-alias-label-primary);font-size:13px;font-weight:600;letter-spacing:-.01em;line-height:18px}
 .dshp-menuStatus{display:flex;align-items:center;gap:6px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:17px;font-family:var(--dshp-font-mono);word-break:break-word}
-.dshp-menuStatusErr{color:var(--dsw-alias-state-error-primary);font-family:var(--dshp-font-sans)}
-.dshp-menuStatusWarn{color:var(--dsw-alias-state-warn-primary,#b45309);font-family:var(--dshp-font-sans)}
+.dshp-menuStatusErr{color:var(--dsw-alias-state-error-primary,#dc2626);font-family:var(--dshp-font-sans)}
+.dshp-menuStatusWarn{color:var(--dshp-warn-text);font-family:var(--dshp-font-sans)}
 .dshp-menuSep{height:1px;background:var(--dshp-hairline);margin:4px 10px}
 .dshp-menuTestRes{margin:6px 6px 2px;padding:8px 10px}
-.dshp-menuItem{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:8.5px 12px;border:0;border-radius:11px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;font-weight:450;line-height:18px;text-align:left;cursor:pointer;transition:background-color .12s ease}
+.dshp-menuItem{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:9px 12px;border:0;border-radius:11px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;font-weight:450;line-height:18px;text-align:left;cursor:pointer;transition:background-color .12s ease}
 .dshp-menuItem:hover:not(:disabled){background:var(--dshp-fill-control)}
 .dshp-menuItem:disabled{opacity:.45;cursor:default}
 .dshp-menuItemLeft{display:inline-flex;align-items:center;gap:10px;min-width:0}
@@ -858,10 +865,6 @@ window.__ModuleLoader__.load({
 .dshp-diagBox{display:flex;flex-direction:column;gap:9px}
 .dshp-diagRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .dshp-diagRow .dshp-input{flex:1;min-width:200px}
-.dshp-diagCard{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:11px;border:1px solid var(--dshp-glass-border);background:var(--dshp-glass-bg);box-shadow:var(--dshp-glass-shadow)}
-.dshp-diagCardTop{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.dshp-diagPath{display:inline-flex;align-items:center;gap:7px;font-family:var(--dshp-font-mono);font-size:12px;font-weight:500;line-height:18px;color:var(--dsw-alias-label-primary);word-break:break-all}
-.dshp-diagReason{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}
 .dshp-logHead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--dshp-hairline)}
 .dshp-logHeadLeft{display:flex;flex-direction:column;gap:2px}
 .dshp-logControls{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
@@ -873,7 +876,7 @@ window.__ModuleLoader__.load({
 .dshp-logUrl{font-family:var(--dshp-font-mono);font-size:12px;line-height:17px;color:var(--dsw-alias-label-primary);flex:1;min-width:0;word-break:break-all;white-space:normal}
 .dshp-logMeta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-left:13px;font-variant-numeric:tabular-nums}
 .dshp-logTime{font-family:var(--dshp-font-mono);font-size:11px;line-height:17px;color:var(--dsw-alias-label-secondary);opacity:.78;flex:none;margin-left:auto;padding-left:6px;font-variant-numeric:tabular-nums}
-.dshp-strictNote{font-size:12px;line-height:18px;color:var(--dsw-alias-state-warn-primary,#b45309);padding:7px 10px;border-radius:9px;background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 9%,transparent)}
+.dshp-strictNote{font-size:12px;line-height:18px;color:var(--dshp-warn-text);padding:7px 10px;border-radius:9px;background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 9%,transparent)}
 @keyframes dshpToastIn{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
 @keyframes dshpSpin{to{transform:rotate(360deg)}}
 @keyframes dshpToastBar{from{transform:scaleX(1)}to{transform:scaleX(0)}}
@@ -886,7 +889,7 @@ window.__ModuleLoader__.load({
 .dshp-ctIcon{width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex:none;background:var(--dshp-fill-control);color:var(--dsw-alias-label-secondary)}
 .dshp-ctIcon[data-state="active"]{background:color-mix(in srgb,var(--dsw-alias-state-success-primary,#16a34a) 13%,transparent);color:var(--dsw-alias-state-success-primary,#16a34a)}
 .dshp-ctIcon[data-state="error"]{background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#dc2626) 13%,transparent);color:var(--dsw-alias-state-error-primary,#dc2626)}
-.dshp-ctIcon[data-state="warn"]{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 14%,transparent);color:var(--dsw-alias-state-warn-primary,#b45309)}
+.dshp-ctIcon[data-state="warn"]{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 14%,transparent);color:var(--dshp-warn-text)}
 .dshp-ctSpinner{width:12px;height:12px;border-radius:50%;border:2px solid color-mix(in srgb,currentColor 26%,transparent);border-top-color:currentColor;animation:dshpSpin .75s linear infinite}
 .dshp-ctTitle{font-size:13px;font-weight:600;line-height:19px;color:var(--dsw-alias-label-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dshp-cmdToastClose{width:24px;height:24px;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary);display:inline-flex;align-items:center;justify-content:center;padding:0;cursor:pointer;transition:background-color .14s ease,color .14s ease}
@@ -910,9 +913,6 @@ window.__ModuleLoader__.load({
 .dshp-ctLogTime{font-family:var(--dshp-font-mono);margin-left:auto;opacity:.76}
 .dshp-cmdToastSummary{font-size:13px;line-height:19px;color:var(--dsw-alias-label-primary);word-break:break-word}
 .dshp-cmdToastErr .dshp-cmdToastSummary{color:var(--dsw-alias-state-error-primary,#dc2626)}
-.dshp-cmdToastToggle{align-self:flex-start;display:inline-flex;align-items:center;gap:4px;border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:16px;padding:2px 6px;margin-left:-6px;border-radius:7px;cursor:pointer;transition:background-color .14s ease,color .14s ease}
-.dshp-cmdToastToggle:hover{background:var(--dshp-fill-hover);color:var(--dsw-alias-label-primary)}
-.dshp-cmdToastBody{margin:0;padding:8px 10px;border-radius:10px;border:1px solid var(--dshp-hairline);background:var(--dshp-glass-bg);font-family:var(--dshp-font-mono);font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-word}
 .dshp-ctBarWrap{position:absolute;left:0;right:0;bottom:0;height:2px;background:transparent;pointer-events:none}
 .dshp-ctBar{height:100%;width:100%;transform-origin:left center;background:color-mix(in srgb,var(--dsw-alias-label-primary) 22%,transparent);animation-name:dshpToastBar;animation-timing-function:linear;animation-fill-mode:forwards}
 .dshp-cmdToast:hover .dshp-ctBar{animation-play-state:paused}
@@ -939,15 +939,31 @@ window.__ModuleLoader__.load({
 
     /** Lightweight client-side check for local/LAN hosts (built-in + user-configured loopback/LAN rules). */
     function isClientLocalOrLanHost(hostname, port = null, customRules = []) {
-      const host = String(hostname ?? '').toLowerCase().replace(/^\[(.+)\]$/, '$1')
+      let host = String(hostname ?? '').toLowerCase().replace(/^\[(.+)\]$/, '$1')
       if (!host) return false
-      if (host === 'localhost' || host.endsWith('.localhost') || host === '::1' || host === '0.0.0.0') return true
+      if (host.endsWith('.') && !host.endsWith('..')) host = host.slice(0, -1)
+      if (host === 'localhost' || host.endsWith('.localhost') || host === '::1' || host === '0.0.0.0' || host === '0:0:0:0:0:0:0:1') return true
       if (!host.includes('.') && !host.includes(':')) return true
       if (host.endsWith('.local') || host.endsWith('.lan')) return true
-      const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
+      let ipv4Text = host
+      if (host.startsWith('::ffff:')) {
+        const tail = host.slice(7)
+        if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(tail)) {
+          ipv4Text = tail
+        } else {
+          const hexParts = tail.split(':')
+          if (hexParts.length === 2 && /^[0-9a-f]{1,4}$/.test(hexParts[0]) && /^[0-9a-f]{1,4}$/.test(hexParts[1])) {
+            const hi = Number.parseInt(hexParts[0], 16)
+            const lo = Number.parseInt(hexParts[1], 16)
+            ipv4Text = `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`
+          }
+        }
+      }
+      const ipv4 = ipv4Text.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
       if (ipv4) {
         const a = Number(ipv4[1])
         const b = Number(ipv4[2])
+        if (a === 0 && b === 0 && Number(ipv4[3]) === 0 && Number(ipv4[4]) === 0) return true
         if (a === 127 || a === 10) return true
         if (a === 172 && b >= 16 && b <= 31) return true
         if (a === 192 && b === 168) return true
@@ -969,7 +985,8 @@ window.__ModuleLoader__.load({
             rule = maybeHost.replace(/^\[(.+)\]$/, '$1')
           }
         }
-        if (rulePort !== null && port !== null && rulePort !== port) continue
+        // Port-scoped rule must only match when the host actually targets that port.
+        if (rulePort !== null && rulePort !== port) continue
         if (rule.includes('/')) {
           const [net, bitsStr] = rule.split('/')
           const bits = Number(bitsStr)
@@ -988,7 +1005,7 @@ window.__ModuleLoader__.load({
           if (host === rule.slice(1) || host.endsWith(rule)) return true
         } else if (rule.endsWith('.*')) {
           if (host.startsWith(rule.slice(0, -1))) return true
-        } else if (host === rule) {
+        } else if (host === rule || ipv4Text === rule) {
           return true
         }
       }
@@ -1084,18 +1101,28 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /** Canonicalize an exit-IP probe URL preserving explicit trailing slashes (matching server `normalizeExitProbes`). */
+    function canonicalExitProbeHref(raw) {
+      let text = String(raw ?? '').trim()
+      if (!text) return ''
+      if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(text)) text = `https://${text}`
+      try {
+        const parsed = new URL(text)
+        if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname) return ''
+        return parsed.href
+      } catch {
+        return ''
+      }
+    }
+
     /** Deduplicate and normalize exit-IP probe URLs. */
     function readExitProbeList(raw) {
       if (!Array.isArray(raw)) return []
       const seen = new Set()
       const out = []
       for (const item of raw) {
-        const normalized = normalizeClientProbeUrl(item)
-        if (!normalized) continue
-        // Preserve canonical URL href (normalizeClientProbeUrl strips trailing slash on root)
-        let href = normalized
-        try { href = new URL(normalized).href } catch {}
-        if (seen.has(href)) continue
+        const href = canonicalExitProbeHref(item)
+        if (!href || seen.has(href)) continue
         seen.add(href)
         out.push(href)
       }
@@ -1142,6 +1169,7 @@ window.__ModuleLoader__.load({
         const normalized = normalizeClientProxy(value)
         if (!normalized) return false
         const url = new URL(normalized)
+        if (url.port === '0') return false
         return ['http:', 'https:', 'socks5:', 'socks5h:', 'socks:'].includes(url.protocol) && Boolean(url.hostname)
       } catch {
         return false
@@ -1247,26 +1275,28 @@ window.__ModuleLoader__.load({
           ...(headers ? { headers } : {}),
           signal: AbortSignal.timeout(8000),
         })
-        if (response.status === 304) return NOT_MODIFIED
+        if (response.status === 304) return { kind: NOT_MODIFIED, etag: '' }
         if (!response.ok) throw new Error(`HTTP ${response.status}`)
         const etag = response.headers?.get?.('etag') || ''
-        if (etag) lastEtag = etag
-        return await response.json()
+        return { kind: 'ok', etag, data: await response.json() }
       }
+
+      let latestReqSeq = 0
 
       const refresh = (forceRedetect = false, silent = false) => {
         if (inFlight && (!forceRedetect || inFlightForced)) return inFlight
+        const seq = ++latestReqSeq
         inFlightForced = Boolean(forceRedetect)
         if (!silent || state.status === null) {
           emit({ ...state, refreshing: true, loading: state.status === null })
         }
         const run = (async () => {
-          let next = null
+          let result = null
           let ok = false
           const maxAttempts = silent ? 1 : 2
           for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
             try {
-              next = await fetchOnce(forceRedetect && attempt === 0)
+              result = await fetchOnce(forceRedetect)
               ok = true
               break
             } catch {
@@ -1275,17 +1305,24 @@ window.__ModuleLoader__.load({
               }
             }
           }
+          // Ignore stale response if a newer refresh already started.
+          if (seq !== latestReqSeq) return state.status
           const onlineNow = readOnline()
-          if (ok && next === NOT_MODIFIED && state.status !== null) {
+          if (ok && result?.kind === NOT_MODIFIED && state.status !== null) {
             consecutiveFailures = 0
             if (state.online === onlineNow && !state.loading && !state.refreshing) return state.status
             emit({ status: state.status, loading: false, refreshing: false, online: onlineNow })
             return state.status
           }
+          const next = result?.data
           if (ok && next && typeof next === 'object') {
+            const prevEtag = lastEtag
+            if (result.etag) lastEtag = result.etag
             consecutiveFailures = 0
             let unchanged = false
-            if (!lastEtag) {
+            if (result.etag && prevEtag) {
+              unchanged = Boolean(result.etag === prevEtag && state.status !== null && state.online === onlineNow)
+            } else if (!result.etag) {
               let nextJson = ''
               try { nextJson = JSON.stringify(next) } catch {}
               unchanged = Boolean(nextJson && nextJson === lastStatusJson && state.status !== null && state.online === onlineNow)
@@ -1353,6 +1390,10 @@ window.__ModuleLoader__.load({
       const attachGlobal = () => {
         if (globalListenersAttached || typeof window === 'undefined') return
         globalListenersAttached = true
+        const onlineNow = readOnline()
+        if (state.online !== onlineNow) {
+          state = { ...state, online: onlineNow }
+        }
         window.addEventListener('online', onOnline)
         window.addEventListener('offline', onOffline)
         window.addEventListener('focus', onFocus)
@@ -1403,7 +1444,7 @@ window.__ModuleLoader__.load({
         void routeStore.refresh(false, true)
       }, [revision])
       React.useEffect(() => routeStore.registerPoller(pollMs), [pollMs])
-      return { ...snap, refresh }
+      return React.useMemo(() => ({ ...snap, refresh }), [snap, refresh])
     }
 
     /** Detect whether disk or Host plugin version differs from this running client. */
@@ -1434,19 +1475,6 @@ window.__ModuleLoader__.load({
       }
     }
 
-    /** Format compact exit-IP info (`US · Los Angeles (1.2.3.4)`). */
-    function formatExitSuffix(t, exit) {
-      if (!exit) return ''
-      const geoParts = []
-      if (exit.country) geoParts.push(exit.country)
-      if (exit.city) geoParts.push(exit.city)
-      else if (exit.colo) geoParts.push(`CF ${exit.colo}`)
-      const loc = geoParts.join(' · ')
-      const ipPart = exit.ip ? (loc ? `(${exit.ip})` : exit.ip) : ''
-      const detail = [loc, ipPart].filter(Boolean).join(' ')
-      return detail ? `${t('testExitLabel')} ${detail}` : ''
-    }
-
     /** Route-aware human reason for a failed probe (never blames proxy on direct routes). */
     function probeErrorLabel(t, res) {
       const code = res?.code
@@ -1458,49 +1486,22 @@ window.__ModuleLoader__.load({
       return label(t, 'test', code) || res?.error || t('testFailed')
     }
 
-    /** Format a connectivity (with unified real exit-IP) probe result into a single concise line. */
-    function formatTestResult(t, res) {
-      if (!res) return ''
-      const ms = typeof res.latencyMs === 'number' ? `${res.latencyMs} ms` : ''
-      const via = res.route === 'direct' || !res.endpoint
-        ? (res.bypassed ? t('testBypassed') : t('direct'))
-        : `${t('testVia')} ${displayEndpoint(res.endpoint)}`
-
-      if (res.kind === 'exit-ip') {
-        if (res.ok) {
-          const exitText = formatExitSuffix(t, res) || `${t('testExitLabel')} ?`
-          const parts = [`✓ ${exitText}`]
-          if (res.org) parts.push(res.org)
-          parts.push(via)
-          if (ms) parts.push(ms)
-          return parts.join(' · ')
-        }
-        const reason = label(t, 'test', res.code) || res.error || t('testFailed')
-        const parts = [`✕ ${reason}`, via]
-        if (res.code === 'network-error' && res.error) parts.push(res.error)
-        if (ms) parts.push(ms)
-        return parts.join(' · ')
-      }
-
-      const host = res.target ? displayHost(res.target) : ''
-      const hostLabel = host && res.targetSource === 'fallback'
-        ? `${host} (${t('testFallbackTag')})`
-        : host
-      const pathText = hostLabel ? `${via} → ${hostLabel}` : via
-      const exitText = formatExitSuffix(t, res.exit)
-      if (res.ok) {
-        const parts = [`✓ ${t('testOk')}`, pathText]
-        if (res.status) parts.push(`HTTP ${res.status}`)
-        if (ms) parts.push(ms)
-        if (exitText) parts.push(exitText)
-        return parts.join(' · ')
-      }
-      const reason = label(t, 'test', res.code) || res.error || t('testFailed')
-      const parts = [`✕ ${reason}`, pathText]
-      if (res.code === 'network-error' && res.error) parts.push(res.error)
-      if (ms) parts.push(ms)
-      if (exitText) parts.push(exitText)
-      return parts.join(' · ')
+    /** Keyboard ArrowUp/ArrowDown/Home/End focus helper for custom listbox/menu overlays. */
+    function handleMenuKeyNav(event, containerEl) {
+      if (!containerEl) return false
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return false
+      const items = [...containerEl.querySelectorAll('button:not(:disabled)')]
+      if (!items.length) return false
+      event.preventDefault()
+      event.stopPropagation()
+      const idx = items.indexOf(document.activeElement)
+      let nextIdx = 0
+      if (event.key === 'Home') nextIdx = 0
+      else if (event.key === 'End') nextIdx = items.length - 1
+      else if (event.key === 'ArrowDown') nextIdx = idx === -1 ? 0 : (idx + 1) % items.length
+      else nextIdx = idx <= 0 ? items.length - 1 : idx - 1
+      items[nextIdx]?.focus?.()
+      return true
     }
 
     /** Structured frosted-glass card for global, per-provider, and sidebar probe results. */
@@ -1633,11 +1634,13 @@ window.__ModuleLoader__.load({
           setOpen(false)
         }
         const onKeyDown = (event) => {
+          if (handleMenuKeyNav(event, menu.current)) return
           if (event.key !== 'Escape') return
           event.preventDefault()
           event.stopPropagation()
           event.stopImmediatePropagation?.()
           setOpen(false)
+          trigger.current?.focus?.()
         }
         const close = () => setOpen(false)
         const onScroll = (event) => {
@@ -1810,6 +1813,80 @@ window.__ModuleLoader__.load({
       return `${label(t, 'code', entryStatus.code)} · ${t('providerFallback')}`
     }
 
+    /** Memoized request log list so typing in Settings inputs never re-reconciles up to 80 rows per keystroke. */
+    const RequestLogList = memo(function RequestLogList({ t, entries, filter }) {
+      const filteredLogs = React.useMemo(() => {
+        if (!Array.isArray(entries) || entries.length === 0) return EMPTY_LIST
+        if (filter === 'all') return entries
+        return entries.filter((item) => {
+          if (filter === 'proxied') return item.route && item.route !== 'direct'
+          if (filter === 'direct') return !item.route || item.route === 'direct'
+          if (filter === 'error') return item.ok === false || Boolean(item.error)
+          return true
+        })
+      }, [entries, filter])
+
+      if (filteredLogs.length === 0) {
+        return h('div', { className: 'dshp-hint' },
+          entries.length === 0 ? t('logEmpty') : t('logEmptyFiltered'))
+      }
+
+      const formatClock = (ts) => {
+        if (!ts) return ''
+        const d = new Date(ts)
+        const pad = (n) => String(n).padStart(2, '0')
+        return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+      }
+      const shortLogTarget = (item) => {
+        try {
+          const u = new URL(item.url)
+          return `${u.host}${u.pathname === '/' ? '' : u.pathname}`
+        } catch {
+          return item.url || item.host || '—'
+        }
+      }
+
+      return h('div', { className: 'dshp-logList' },
+        filteredLogs.map((item) => {
+          const rowDot = item.ok === null
+            ? 'direct'
+            : item.ok === false || item.error
+              ? 'error'
+              : item.decision === 'fallback-direct'
+                ? 'warn'
+                : 'active'
+          const viaBadge = item.route && item.route !== 'direct'
+            ? shortProxyLabel(item.endpoint) || t('logViaShort_proxied')
+            : (label(t, 'logViaShort', item.decision) || t('direct'))
+          const statusChip = item.error
+            ? item.error
+            : (item.status !== null ? `HTTP ${item.status}` : t('logPending'))
+          const ms = typeof item.latencyMs === 'number' ? `${item.latencyMs} ms` : ''
+          const rowTooltip = [
+            `${item.method} ${item.url}`,
+            item.provider ? `provider: ${item.provider}` : '',
+            item.matchedRule ? `rule: ${item.matchedRule}` : '',
+            item.fallbackReason ? `fallback: ${item.fallbackReason}` : '',
+          ].filter(Boolean).join(' · ')
+          return h('div', {
+            key: `req-${item.id}`,
+            className: 'dshp-logRow',
+            title: rowTooltip,
+          },
+            h('div', { className: 'dshp-logMain' },
+              h('span', { className: 'dshp-dot', 'data-state': rowDot }),
+              h('span', { className: 'dshp-logMethod' }, item.method || 'GET'),
+              h('span', { className: 'dshp-logUrl' }, shortLogTarget(item)),
+              h('span', { className: 'dshp-logTime' }, formatClock(item.at))),
+            h('div', { className: 'dshp-logMeta' },
+              h('span', { className: 'dshp-testChip' }, viaBadge),
+              h('span', {
+                className: `dshp-testChip${item.ok === false || item.error ? ' dshp-testChipWarn' : ''}`,
+              }, [statusChip, ms].filter(Boolean).join(' · ')),
+              item.provider && h('span', { className: 'dshp-provId' }, item.provider)))
+        }))
+    })
+
     /** General settings group/row: global mode switch + per-provider overrides. */
     function ProxyRow({ scope, t, asGroup = false }) {
       const snapshot = useConfig(scope)
@@ -1855,10 +1932,33 @@ window.__ModuleLoader__.load({
       const [logLoading, setLogLoading] = React.useState(false)
       const [logFilter, setLogFilter] = React.useState('all')
       const probeSeqRef = React.useRef({})
+      const probeControllersRef = React.useRef(new Map())
+      const savingRef = React.useRef(false)
+      const commitChainRef = React.useRef(Promise.resolve())
       const route = useRouteStatus(snapshot.revision, STATUS_POLL_ACTIVE_MS)
 
-      const fetchRequestLogs = React.useCallback(async () => {
-        setLogLoading(true)
+      const registerProbeController = React.useCallback((key, controller) => {
+        const prev = probeControllersRef.current.get(key)
+        if (prev) prev.abort()
+        if (controller) probeControllersRef.current.set(key, controller)
+        else probeControllersRef.current.delete(key)
+      }, [])
+
+      const abortProbeKey = React.useCallback((key) => {
+        const ctrl = probeControllersRef.current.get(key)
+        if (ctrl) {
+          probeControllersRef.current.delete(key)
+          ctrl.abort()
+        }
+      }, [])
+
+      React.useEffect(() => () => {
+        for (const ctrl of probeControllersRef.current.values()) ctrl.abort()
+        probeControllersRef.current.clear()
+      }, [])
+
+      const fetchRequestLogs = React.useCallback(async (silent = false) => {
+        if (!silent) setLogLoading(true)
         try {
           const url = new URL(DIAGNOSE_PATH, document.baseURI)
           const res = await fetch(url, {
@@ -1866,7 +1966,7 @@ window.__ModuleLoader__.load({
             credentials: 'same-origin',
             cache: 'no-store',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ action: 'logs', limit: 60 }),
+            body: JSON.stringify({ action: 'logs', limit: 80 }),
             signal: AbortSignal.timeout(5000),
           })
           const payload = await res.json().catch(() => null)
@@ -1876,7 +1976,7 @@ window.__ModuleLoader__.load({
         } catch {
           // Ignore transient log read failures.
         } finally {
-          setLogLoading(false)
+          if (!silent) setLogLoading(false)
         }
       }, [])
 
@@ -1904,10 +2004,11 @@ window.__ModuleLoader__.load({
         }
       }
 
-      const dismissDiagResult = () => {
+      const dismissDiagResult = React.useCallback(() => {
         probeSeqRef.current.customUrl = (probeSeqRef.current.customUrl ?? 0) + 1
+        abortProbeKey('customUrl')
         setDiagResult(null)
-      }
+      }, [abortProbeKey])
 
       const runUrlDiagnosis = React.useCallback(async (overrideUrl, overrideProvider) => {
         const target = String(overrideUrl !== undefined ? overrideUrl : diagUrl).trim()
@@ -1920,9 +2021,22 @@ window.__ModuleLoader__.load({
         probeSeqRef.current.customUrl = seq
         const wantExit = Boolean(draft.detectExitIp)
         const url = new URL(TEST_PATH, document.baseURI)
-        const exitAbort = wantExit ? new AbortController() : null
-        const exitPromise = wantExit
-          ? fetch(url, {
+        const probeAbort = new AbortController()
+        registerProbeController('customUrl', probeAbort)
+        const speculativeAbort = wantExit ? new AbortController() : null
+        const fetchDiagExit = (explicitVia = '', parentAbort = probeAbort) => {
+          const reqAbort = new AbortController()
+          const timeoutTimer = window.setTimeout(() => reqAbort.abort(), 10_000)
+          const onParentAbort = () => reqAbort.abort()
+          const onProbeAbort = () => reqAbort.abort()
+          if (parentAbort?.signal.aborted || probeAbort.signal.aborted) reqAbort.abort()
+          else {
+            if (parentAbort && parentAbort !== probeAbort) {
+              parentAbort.signal.addEventListener('abort', onParentAbort, { once: true })
+            }
+            probeAbort.signal.addEventListener('abort', onProbeAbort, { once: true })
+          }
+          return fetch(url, {
             method: 'POST',
             credentials: 'same-origin',
             cache: 'no-store',
@@ -1931,12 +2045,27 @@ window.__ModuleLoader__.load({
               mode: 'exit-ip',
               url: target,
               ...(prov ? { provider: prov } : {}),
+              ...(explicitVia ? { via: explicitVia, force: true } : {}),
             }),
-            signal: exitAbort.signal,
-          }).then((r) => r.json().catch(() => null)).catch(() => null)
-          : null
+            signal: reqAbort.signal,
+          })
+            .then((r) => r.json().catch(() => null))
+            .catch(() => null)
+            .finally(() => {
+              window.clearTimeout(timeoutTimer)
+              if (parentAbort && parentAbort !== probeAbort) {
+                parentAbort.signal.removeEventListener('abort', onParentAbort)
+              }
+              probeAbort.signal.removeEventListener('abort', onProbeAbort)
+            })
+        }
+        const exitPromise = wantExit ? fetchDiagExit('', speculativeAbort) : null
 
         setDiagLoading(true)
+        const connAbort = new AbortController()
+        const connTimer = window.setTimeout(() => connAbort.abort(), 12_000)
+        const onConnParentAbort = () => connAbort.abort()
+        probeAbort.signal.addEventListener('abort', onConnParentAbort, { once: true })
         try {
           const payload = { url: target }
           if (prov) payload.provider = prov
@@ -1947,27 +2076,29 @@ window.__ModuleLoader__.load({
             cache: 'no-store',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify(payload),
-            signal: AbortSignal.timeout(12000),
+            signal: connAbort.signal,
           })
           const result = await res.json().catch(() => null)
           const resolved = result && typeof result === 'object'
             ? result
             : { ok: false, code: 'http-error', status: res.status, error: `HTTP ${res.status}` }
           if (probeSeqRef.current.customUrl !== seq) {
-            exitAbort?.abort()
+            speculativeAbort?.abort()
             return
           }
           const attachExitLater = Boolean(wantExit && resolved.ok)
           setDiagResult(attachExitLater ? { ...resolved, exitLoading: true } : resolved)
-          void fetchRequestLogs()
+          void fetchRequestLogs(true)
           if (!resolved.ok && (resolved.code === 'refused' || resolved.code === 'reset')) {
             void route.refresh(true)
           }
           if (!attachExitLater) {
-            exitAbort?.abort()
+            speculativeAbort?.abort()
           } else if (exitPromise) {
-            void exitPromise.then((exitRes) => {
-              if (probeSeqRef.current.customUrl !== seq) return
+            const finalExitPromise = resolved.fallbackActive
+              ? (speculativeAbort?.abort(), fetchDiagExit('direct', probeAbort))
+              : exitPromise
+            const applyExitPayload = (exitRes) => {
               setDiagResult((current) => {
                 if (!current) return current
                 if (exitRes?.skipped) {
@@ -1998,21 +2129,34 @@ window.__ModuleLoader__.load({
                   },
                 }
               })
+            }
+            void finalExitPromise.then((exitRes) => {
+              if (probeSeqRef.current.customUrl !== seq) return
+              if (resolved.route !== 'direct' && exitRes?.route === 'direct' && !exitRes?.skipped) {
+                void fetchDiagExit('proxy', probeAbort).then((retryRes) => {
+                  if (probeSeqRef.current.customUrl !== seq) return
+                  applyExitPayload(retryRes)
+                })
+                return
+              }
+              applyExitPayload(exitRes)
             })
           }
         } catch {
-          exitAbort?.abort()
+          speculativeAbort?.abort()
           if (probeSeqRef.current.customUrl === seq) {
             setDiagResult({ ok: false, code: 'network-error', error: t('statusUnavailable') })
           }
         } finally {
+          window.clearTimeout(connTimer)
+          probeAbort.signal.removeEventListener('abort', onConnParentAbort)
           if (probeSeqRef.current.customUrl === seq) setDiagLoading(false)
         }
-      }, [diagUrl, diagScope, draft.detectExitIp, fetchRequestLogs, route, t])
+      }, [diagUrl, diagScope, draft.detectExitIp, dismissDiagResult, fetchRequestLogs, registerProbeController, route, t])
 
       React.useEffect(() => {
         if (!diagOpen) return
-        void fetchRequestLogs()
+        void fetchRequestLogs(true)
       }, [diagOpen, route.status?.requestLogSeq, fetchRequestLogs])
 
       React.useEffect(() => {
@@ -2022,10 +2166,13 @@ window.__ModuleLoader__.load({
           setDiagScopeOpen(false)
         }
         const onKeyDown = (event) => {
+          if (handleMenuKeyNav(event, diagScopeMenuRef.current)) return
           if (event.key !== 'Escape') return
           event.preventDefault()
           event.stopPropagation()
+          event.stopImmediatePropagation?.()
           setDiagScopeOpen(false)
+          diagScopeBtnRef.current?.focus?.()
         }
         const close = () => setDiagScopeOpen(false)
         const onScroll = (event) => {
@@ -2044,28 +2191,38 @@ window.__ModuleLoader__.load({
         }
       }, [diagScopeOpen])
 
-      const dismissGlobalTest = () => {
+      const dismissGlobalTest = React.useCallback(() => {
         probeSeqRef.current.global = (probeSeqRef.current.global ?? 0) + 1
+        abortProbeKey('global')
         setGlobalTestResult(null)
-      }
+      }, [abortProbeKey])
 
-      const dismissProviderTest = (providerId) => {
+      const dismissProviderTest = React.useCallback((providerId) => {
         const key = `p:${providerId}`
         probeSeqRef.current[key] = (probeSeqRef.current[key] ?? 0) + 1
+        abortProbeKey(key)
         setProvTestResults((before) => {
           if (!before[providerId]) return before
           const copy = { ...before }
           delete copy[providerId]
           return copy
         })
-      }
+      }, [abortProbeKey])
 
-      const clearAllProviderTests = () => {
+      const clearAllProviderTests = React.useCallback(() => {
         for (const key of Object.keys(probeSeqRef.current)) {
-          if (key.startsWith('p:')) probeSeqRef.current[key] = (probeSeqRef.current[key] ?? 0) + 1
+          if (key.startsWith('p:')) {
+            probeSeqRef.current[key] = (probeSeqRef.current[key] ?? 0) + 1
+            abortProbeKey(key)
+          }
         }
         setProvTestResults({})
-      }
+      }, [abortProbeKey])
+
+      const handleTargetChange = React.useCallback((nextId) => {
+        setTestTargetId(nextId)
+        dismissGlobalTest()
+      }, [dismissGlobalTest])
 
       const resolveGlobalTestUrl = () => {
         if (testTargetId === 'custom') return customTestUrl.trim()
@@ -2100,9 +2257,22 @@ window.__ModuleLoader__.load({
           }
         }
         const url = new URL(TEST_PATH, document.baseURI)
-        const exitAbort = wantExit ? new AbortController() : null
-        const exitPromise = wantExit
-          ? fetch(url, {
+        const probeAbort = new AbortController()
+        registerProbeController(seqKey, probeAbort)
+        const speculativeAbort = wantExit ? new AbortController() : null
+        const fetchExitProbe = (explicitVia = '', parentAbort = probeAbort) => {
+          const reqAbort = new AbortController()
+          const timeoutTimer = window.setTimeout(() => reqAbort.abort(), 10_000)
+          const onParentAbort = () => reqAbort.abort()
+          const onProbeAbort = () => reqAbort.abort()
+          if (parentAbort?.signal.aborted || probeAbort.signal.aborted) reqAbort.abort()
+          else {
+            if (parentAbort && parentAbort !== probeAbort) {
+              parentAbort.signal.addEventListener('abort', onParentAbort, { once: true })
+            }
+            probeAbort.signal.addEventListener('abort', onProbeAbort, { once: true })
+          }
+          return fetch(url, {
             method: 'POST',
             credentials: 'same-origin',
             cache: 'no-store',
@@ -2111,10 +2281,26 @@ window.__ModuleLoader__.load({
               mode: 'exit-ip',
               ...(isProvider ? { provider: providerId } : {}),
               ...(overrideUrl ? { url: overrideUrl } : {}),
+              ...(explicitVia ? { via: explicitVia, force: true } : {}),
             }),
-            signal: exitAbort.signal,
-          }).then((r) => r.json().catch(() => null)).catch(() => null)
-          : null
+            signal: reqAbort.signal,
+          })
+            .then((r) => r.json().catch(() => null))
+            .catch(() => null)
+            .finally(() => {
+              window.clearTimeout(timeoutTimer)
+              if (parentAbort && parentAbort !== probeAbort) {
+                parentAbort.signal.removeEventListener('abort', onParentAbort)
+              }
+              probeAbort.signal.removeEventListener('abort', onProbeAbort)
+            })
+        }
+        const exitPromise = wantExit ? fetchExitProbe('', speculativeAbort) : null
+
+        const connAbort = new AbortController()
+        const connTimer = window.setTimeout(() => connAbort.abort(), 12_000)
+        const onConnParentAbort = () => connAbort.abort()
+        probeAbort.signal.addEventListener('abort', onConnParentAbort, { once: true })
 
         try {
           const payload = {}
@@ -2128,7 +2314,7 @@ window.__ModuleLoader__.load({
             cache: 'no-store',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify(payload),
-            signal: AbortSignal.timeout(12000),
+            signal: connAbort.signal,
           })
           const result = await response.json().catch(() => null)
           const resolved = result && typeof result === 'object'
@@ -2143,10 +2329,44 @@ window.__ModuleLoader__.load({
           }
 
           if (!attachExitLater) {
-            exitAbort?.abort()
+            speculativeAbort?.abort()
           } else if (exitPromise) {
-            void exitPromise.then((exitRes) => {
+            const finalExitPromise = resolved.fallbackActive
+              ? (speculativeAbort?.abort(), fetchExitProbe('direct', probeAbort))
+              : exitPromise
+            void finalExitPromise.then((exitRes) => {
               if (probeSeqRef.current[seqKey] !== seq) return
+              // If proxy just recovered mid-probe while the speculative exit probe went direct, re-probe via proxy.
+              if (resolved.route !== 'direct' && exitRes?.route === 'direct' && !exitRes?.skipped) {
+                void fetchExitProbe('proxy', probeAbort).then((retryRes) => {
+                  if (probeSeqRef.current[seqKey] !== seq) return
+                  setTargetResult((current) => {
+                    if (!current) return current
+                    if (retryRes?.ok) {
+                      return {
+                        ...current,
+                        exitLoading: false,
+                        exitError: null,
+                        exit: {
+                          ip: retryRes.ip ?? null,
+                          country: retryRes.country ?? null,
+                          region: retryRes.region ?? null,
+                          city: retryRes.city ?? null,
+                          org: retryRes.org ?? null,
+                          colo: retryRes.colo ?? null,
+                          source: retryRes.source ?? null,
+                        },
+                      }
+                    }
+                    return {
+                      ...current,
+                      exitLoading: false,
+                      exitError: { code: retryRes?.code ?? 'timeout', error: retryRes?.error ?? '' },
+                    }
+                  })
+                })
+                return
+              }
               setTargetResult((current) => {
                 if (!current) return current
                 if (exitRes?.skipped) {
@@ -2180,9 +2400,11 @@ window.__ModuleLoader__.load({
             })
           }
         } catch {
-          exitAbort?.abort()
+          speculativeAbort?.abort()
           setTargetResult({ ok: false, code: 'network-error', error: t('statusUnavailable') })
         } finally {
+          window.clearTimeout(connTimer)
+          probeAbort.signal.removeEventListener('abort', onConnParentAbort)
           if (isProvider) {
             setProvTesting((before) => {
               const copy = { ...before }
@@ -2215,8 +2437,15 @@ window.__ModuleLoader__.load({
       const ready = snapshot.status === 'ready'
       const writable = ready && snapshot.writable
 
-      const commit = async (patch) => {
-        if (saving) return false
+      const enqueueCommit = (task) => {
+        const next = commitChainRef.current.then(task)
+        commitChainRef.current = next.catch(() => {})
+        return next
+      }
+
+      const commit = (patch, options = {}) => enqueueCommit(async () => {
+        const preserveDraft = Boolean(options?.preserveDraft)
+        savingRef.current = true
         setSaving(true)
         setError('')
         try {
@@ -2224,13 +2453,26 @@ window.__ModuleLoader__.load({
           const ops = Object.entries(patch).map(([key, value]) => ({ op: 'set', path: [key], value }))
           const accepted = await scope.mutate(ops, latest.revision)
           if (!accepted) {
-            setDraft(fromSnapshot(scope.getSnapshot()))
-            setDirty(false)
+            if (!preserveDraft) {
+              setDraft(fromSnapshot(scope.getSnapshot()))
+              setDirty(false)
+            }
             setError(t('saveFailed'))
             return false
           }
-          setDraft(fromSnapshot(scope.getSnapshot()))
-          setDirty(false)
+          const committedSnap = fromSnapshot(scope.getSnapshot())
+          if (preserveDraft) {
+            setDraft((before) => {
+              const merged = { ...before }
+              for (const key of Object.keys(patch)) {
+                if (key in committedSnap) merged[key] = committedSnap[key]
+              }
+              return merged
+            })
+          } else {
+            setDraft(committedSnap)
+            setDirty(false)
+          }
           dismissGlobalTest()
           if ('mode' in patch || 'proxy' in patch) {
             setProvTestResults((before) => {
@@ -2239,7 +2481,13 @@ window.__ModuleLoader__.load({
               const next = {}
               for (const id of keys) {
                 const entry = provDrafts[id]
-                if (entry && entry.mode !== 'inherit') next[id] = before[id]
+                if (entry && entry.mode !== 'inherit') {
+                  next[id] = before[id]
+                } else {
+                  const pKey = `p:${id}`
+                  probeSeqRef.current[pKey] = (probeSeqRef.current[pKey] ?? 0) + 1
+                  abortProbeKey(pKey)
+                }
               }
               return Object.keys(next).length === keys.length ? before : next
             })
@@ -2247,28 +2495,53 @@ window.__ModuleLoader__.load({
           void route.refresh(false)
           return true
         } catch {
+          if (!preserveDraft) {
+            setDraft(fromSnapshot(scope.getSnapshot()))
+            setDirty(false)
+          }
           setError(t('saveFailed'))
           return false
         } finally {
+          savingRef.current = false
           setSaving(false)
         }
-      }
+      })
 
-      const commitProviders = async (providerId, nextEntry) => {
-        if (saving) return false
+      const commitProviders = (providerId, nextEntry, options = {}) => enqueueCommit(async () => {
+        const keepDirty = Boolean(options?.keepDirty)
+        savingRef.current = true
         setSaving(true)
         setError('')
+        const rollbackProvider = () => {
+          const persisted = readProviders(scope.getSnapshot()?.value?.providers)
+          setProvDrafts((before) => {
+            const copy = { ...before }
+            if (persisted[providerId]) copy[providerId] = persisted[providerId]
+            else delete copy[providerId]
+            return copy
+          })
+          setDirtyProvs((before) => {
+            if (!before.has(providerId)) return before
+            const copy = new Set(before)
+            copy.delete(providerId)
+            return copy
+          })
+        }
         try {
           const latest = scope.getSnapshot()
           const nextMap = readProviders(latest?.value?.providers)
+          const prevPersisted = nextMap[providerId]
           const cleanTestUrl = String(nextEntry?.testUrl ?? '').trim()
           const nextMode = nextEntry && PROVIDER_MODES.includes(nextEntry.mode) ? nextEntry.mode : 'inherit'
           if (!nextEntry || (nextMode === 'inherit' && !cleanTestUrl)) {
             delete nextMap[providerId]
           } else {
+            const preservedProxy = nextMode === 'manual'
+              ? String(nextEntry.proxy ?? '').trim()
+              : String(nextEntry.proxy ?? prevPersisted?.proxy ?? '').trim()
             nextMap[providerId] = {
               mode: nextMode,
-              proxy: nextMode === 'manual' ? String(nextEntry.proxy ?? '').trim() : '',
+              proxy: preservedProxy,
               ...(cleanTestUrl ? { testUrl: cleanTestUrl } : {}),
             }
           }
@@ -2277,36 +2550,36 @@ window.__ModuleLoader__.load({
             latest.revision,
           )
           if (!accepted) {
+            rollbackProvider()
             setError(t('saveFailed'))
             return false
           }
-          setDirtyProvs((before) => {
-            if (!before.has(providerId)) return before
-            const copy = new Set(before)
-            copy.delete(providerId)
-            return copy
-          })
+          if (!keepDirty) {
+            setDirtyProvs((before) => {
+              if (!before.has(providerId)) return before
+              const copy = new Set(before)
+              copy.delete(providerId)
+              return copy
+            })
+          }
           setProvErrors((before) => {
             if (!before[providerId]) return before
             const copy = { ...before }
             delete copy[providerId]
             return copy
           })
-          setProvTestResults((before) => {
-            if (!before[providerId]) return before
-            const copy = { ...before }
-            delete copy[providerId]
-            return copy
-          })
+          dismissProviderTest(providerId)
           void route.refresh(false)
           return true
         } catch {
+          rollbackProvider()
           setError(t('saveFailed'))
           return false
         } finally {
+          savingRef.current = false
           setSaving(false)
         }
-      }
+      })
 
       const changeMode = (mode) => {
         if (!ready || saving || mode === draft.mode) return
@@ -2340,8 +2613,10 @@ window.__ModuleLoader__.load({
           proxyHosts: splitRules(draft.proxyHosts),
           exportEnv: draft.exportEnv,
           fallbackDirect: draft.fallbackDirect,
+          agentTools: draft.agentTools,
           bypassLoopback: draft.bypassLoopback,
           bypassLan: draft.bypassLan,
+          detectExitIp: draft.detectExitIp,
         })
       }
 
@@ -2380,10 +2655,14 @@ window.__ModuleLoader__.load({
             proxyHosts: splitRules(draft.proxyHosts),
             exportEnv: draft.exportEnv,
             fallbackDirect: draft.fallbackDirect,
+            agentTools: draft.agentTools,
             bypassLoopback: draft.bypassLoopback,
             bypassLan: draft.bypassLan,
+            detectExitIp: draft.detectExitIp,
           } : { routingPolicy: nextPolicy })
+          return
         }
+        setDirty(true)
       }
 
       const toggleFlag = (key, next) => {
@@ -2420,7 +2699,7 @@ window.__ModuleLoader__.load({
         const latest = scope.getSnapshot()
         const existing = readPresets(latest?.value?.presets)
         if (existing.includes(key)) return
-        await commit({ presets: [...existing, key] })
+        await commit({ presets: [...existing, key] }, { preserveDraft: true })
       }
 
       const removePreset = async (targetKey) => {
@@ -2429,7 +2708,7 @@ window.__ModuleLoader__.load({
         const existing = readPresets(latest?.value?.presets)
         const next = existing.filter((item) => item !== targetKey)
         if (next.length === existing.length) return
-        await commit({ presets: next })
+        await commit({ presets: next }, { preserveDraft: true })
       }
 
       const updateRangeRules = async (kind, nextRules) => {
@@ -2439,12 +2718,12 @@ window.__ModuleLoader__.load({
         const defaults = kind === 'loopback' ? DEFAULT_LOOPBACK_RULES : DEFAULT_LAN_RULES
         const cleaned = readRuleList(nextRules)
         if (cleaned.length === 0) {
-          await commit({ [flagKey]: false, [rulesKey]: [] })
+          await commit({ [flagKey]: false, [rulesKey]: [] }, { preserveDraft: true })
           return
         }
         const matchesDefault = cleaned.length === defaults.length
           && cleaned.every((rule, i) => rule === defaults[i])
-        await commit({ [rulesKey]: matchesDefault ? [] : cleaned })
+        await commit({ [rulesKey]: matchesDefault ? [] : cleaned }, { preserveDraft: true })
       }
 
       const addRangeRules = async (kind, rawInput) => {
@@ -2470,7 +2749,7 @@ window.__ModuleLoader__.load({
       const resetRangeRules = async (kind) => {
         if (!writable || saving) return
         const rulesKey = kind === 'loopback' ? 'loopbackRules' : 'lanRules'
-        await commit({ [rulesKey]: [] })
+        await commit({ [rulesKey]: [] }, { preserveDraft: true })
       }
 
       const updateExitProbes = async (nextUrls) => {
@@ -2478,12 +2757,12 @@ window.__ModuleLoader__.load({
         const cleaned = readExitProbeList(nextUrls)
         setExitProbeError('')
         if (cleaned.length === 0) {
-          await commit({ detectExitIp: false, exitProbes: [] })
+          await commit({ detectExitIp: false, exitProbes: [] }, { preserveDraft: true })
           return
         }
         const matchesDefault = cleaned.length === DEFAULT_EXIT_PROBES.length
           && cleaned.every((url, i) => url === DEFAULT_EXIT_PROBES[i])
-        await commit({ exitProbes: matchesDefault ? [] : cleaned })
+        await commit({ exitProbes: matchesDefault ? [] : cleaned }, { preserveDraft: true })
       }
 
       const addExitProbes = async (rawInput) => {
@@ -2491,12 +2770,12 @@ window.__ModuleLoader__.load({
         if (!parts.length) return
         const valid = []
         for (const p of parts) {
-          const norm = normalizeClientProbeUrl(p)
-          if (!norm) {
+          const href = canonicalExitProbeHref(p)
+          if (!href) {
             setExitProbeError(t('exitSourcesInvalid'))
             return
           }
-          try { valid.push(new URL(norm).href) } catch { valid.push(norm) }
+          valid.push(href)
         }
         const current = draft.exitProbes.length ? draft.exitProbes : DEFAULT_EXIT_PROBES
         setNewExitProbe('')
@@ -2512,7 +2791,7 @@ window.__ModuleLoader__.load({
       const resetExitProbes = async () => {
         if (!writable || saving) return
         setExitProbeError('')
-        await commit({ exitProbes: [], detectExitIp: true })
+        await commit({ exitProbes: [], detectExitIp: true }, { preserveDraft: true })
       }
 
       const toggleProviderOverride = (id, enabled) => {
@@ -2542,7 +2821,8 @@ window.__ModuleLoader__.load({
               delete copy[id]
               return copy
             })
-            void commitProviders(id, null)
+            const persisted = readProviders(scope.getSnapshot()?.value?.providers)
+            if (persisted[id]) void commitProviders(id, null)
           }
           return
         }
@@ -2607,6 +2887,7 @@ window.__ModuleLoader__.load({
       const commitProviderManual = async (id, overrideProxy) => {
         if (saving) return false
         const current = provDrafts[id]
+        if (overrideProxy === undefined && !dirtyProvs.has(id)) return true
         const raw = overrideProxy !== undefined ? overrideProxy : current?.proxy
         if (overrideProxy === undefined && (!current || current.mode !== 'manual')) return true
         const url = normalizeClientProxy(raw)
@@ -2615,8 +2896,13 @@ window.__ModuleLoader__.load({
           return false
         }
         const localRules = [...(draft.loopbackRules || []), ...(draft.lanRules || [])]
-        const testUrl = current?.testUrl ? (normalizeClientProbeUrl(current.testUrl, localRules) ?? '') : ''
-        const nextEntry = { mode: 'manual', proxy: url, testUrl }
+        const rawTestUrl = String(current?.testUrl ?? '').trim()
+        const normalizedTestUrl = rawTestUrl ? normalizeClientProbeUrl(rawTestUrl, localRules) : ''
+        if (rawTestUrl && !normalizedTestUrl) {
+          setProvErrors((before) => ({ ...before, [id]: t('test_invalid_url') }))
+          return false
+        }
+        const nextEntry = { mode: 'manual', proxy: url, testUrl: normalizedTestUrl || '' }
         setProvDrafts((before) => ({ ...before, [id]: nextEntry }))
         setExpandedProvs((before) => {
           if (!before.has(id)) return before
@@ -2629,6 +2915,7 @@ window.__ModuleLoader__.load({
 
       const commitProviderTestUrl = async (id) => {
         if (saving) return false
+        if (!dirtyProvs.has(id)) return true
         const current = provDrafts[id] ?? { mode: 'inherit', proxy: '', testUrl: '' }
         const raw = String(current.testUrl ?? '').trim()
         const localRules = [...(draft.loopbackRules || []), ...(draft.lanRules || [])]
@@ -2639,12 +2926,13 @@ window.__ModuleLoader__.load({
         }
         const nextTestUrl = normalized || ''
         const hasValidManual = current.mode === 'manual' && proxyValid(current.proxy)
-        const effectiveMode = current.mode === 'manual' && !hasValidManual ? 'inherit' : current.mode
+        const midManualEntry = current.mode === 'manual' && !hasValidManual
+        const effectiveMode = midManualEntry ? 'inherit' : current.mode
         const effectiveProxy = effectiveMode === 'manual' ? normalizeClientProxy(current.proxy) : ''
         const nextEntry = { mode: effectiveMode, proxy: effectiveProxy, testUrl: nextTestUrl }
         setProvDrafts((before) => {
           const copy = { ...before }
-          if (current.mode === 'manual' && !hasValidManual) {
+          if (midManualEntry) {
             // Keep manual panel open if user was mid-entry on proxy, while persisting testUrl.
             copy[id] = { mode: 'manual', proxy: current.proxy ?? '', testUrl: nextTestUrl }
           } else if (effectiveMode === 'inherit' && !nextTestUrl) {
@@ -2654,19 +2942,25 @@ window.__ModuleLoader__.load({
           }
           return copy
         })
-        return commitProviders(id, nextEntry)
+        return commitProviders(id, nextEntry, { keepDirty: midManualEntry })
       }
 
       const flushPendingForProbe = async (providerId) => {
         if (!providerId) {
           if (!dirty) return true
           if (draft.mode === 'manual') return commitManual()
-          return commit({ noProxy: splitRules(draft.noProxy) })
+          return commit(
+            draft.routingPolicy === 'only'
+              ? { proxyHosts: splitRules(draft.proxyHosts) }
+              : { noProxy: splitRules(draft.noProxy) },
+          )
         }
         if (!dirtyProvs.has(providerId)) return true
         const current = provDrafts[providerId]
-        if (current?.mode === 'manual' && current.proxy?.trim()) {
-          return commitProviderManual(providerId)
+        if (current?.mode === 'manual') {
+          if (current.proxy?.trim()) return commitProviderManual(providerId)
+          if (current.testUrl?.trim()) return commitProviderTestUrl(providerId)
+          return true
         }
         if (current?.testUrl !== undefined) {
           return commitProviderTestUrl(providerId)
@@ -2694,7 +2988,12 @@ window.__ModuleLoader__.load({
         if (testingAll || saving || !providers.length) return
         setTestingAll(true)
         try {
-          await Promise.all(providers.map((p) => runProbe(p.id)))
+          const readyProviders = []
+          for (const p of providers) {
+            const flushed = await flushPendingForProbe(p.id)
+            if (flushed) readyProviders.push(p)
+          }
+          await Promise.all(readyProviders.map((p) => executeProbeRequest(p.id)))
         } finally {
           setTestingAll(false)
         }
@@ -2716,11 +3015,13 @@ window.__ModuleLoader__.load({
         const rect = provInputRef.current?.getBoundingClientRect()
         if (!rect) return
         const menuHeight = 248
+        const width = Math.min(Math.max(220, Math.round(rect.width)), Math.max(220, window.innerWidth - 16))
+        const left = Math.max(8, Math.min(Math.round(rect.left), Math.max(8, window.innerWidth - width - 8)))
         const spaceBelow = window.innerHeight - rect.bottom
         const openUp = spaceBelow < menuHeight && rect.top > spaceBelow
         setProvSuggestPos({
-          left: Math.round(rect.left),
-          width: Math.max(220, Math.round(rect.width)),
+          left,
+          width,
           ...(openUp
             ? { bottom: Math.round(window.innerHeight - rect.top + 6) }
             : { top: Math.round(rect.bottom + 6) }),
@@ -2735,11 +3036,13 @@ window.__ModuleLoader__.load({
           setProvSuggestOpen(false)
         }
         const onKeyDown = (event) => {
+          if (handleMenuKeyNav(event, provMenuRef.current)) return
           if (event.key !== 'Escape') return
           event.preventDefault()
           event.stopPropagation()
           event.stopImmediatePropagation?.()
           setProvSuggestOpen(false)
+          provInputRef.current?.focus?.()
         }
         const close = () => setProvSuggestOpen(false)
         const onScroll = (event) => {
@@ -2760,6 +3063,7 @@ window.__ModuleLoader__.load({
 
       const removeCustomProvider = (id) => {
         setExtraProvIds((before) => before.filter((item) => item !== id))
+        if (diagScope === id) setDiagScope('')
         setExpandedProvs((before) => {
           if (!before.has(id)) return before
           const copy = new Set(before)
@@ -2811,6 +3115,13 @@ window.__ModuleLoader__.load({
         return suggestions.filter((entry) => entry.id.toLowerCase().includes(provQuery)
           || String(entry.name || '').toLowerCase().includes(provQuery))
       }, [suggestions, newProvId])
+
+      React.useEffect(() => {
+        if (!diagScope) return
+        if (!visibleProviders.some((p) => p.id === diagScope)) {
+          setDiagScope('')
+        }
+      }, [diagScope, visibleProviders])
 
       if (snapshot.status === 'unavailable') return null
 
@@ -2881,8 +3192,9 @@ window.__ModuleLoader__.load({
       const renderExitSourcesEditor = () => {
         const enabled = draft.detectExitIp
         const activeList = draft.exitProbes.length > 0 ? draft.exitProbes : DEFAULT_EXIT_PROBES
+        const activeCanonicalSet = new Set(activeList.map((u) => canonicalExitProbeHref(u)).filter(Boolean))
         const isCustom = draft.exitProbes.length > 0
-        const missingSuggestions = EXTRA_EXIT_PROBE_SUGGESTIONS.filter((url) => !activeList.includes(url))
+        const missingSuggestions = EXTRA_EXIT_PROBE_SUGGESTIONS.filter((url) => !activeCanonicalSet.has(canonicalExitProbeHref(url)))
 
         return h('div', { className: 'dshp-rangePanel' },
           h('div', { className: 'dshp-rangeBlock' },
@@ -3071,59 +3383,99 @@ window.__ModuleLoader__.load({
         : telemetryEndpointMuted
           ? `${status.configuredRoute === 'socks5' ? 'SOCKS5' : 'HTTP'} · ${shortProxyLabel(status.configuredEndpoint) || '—'}`
           : ''
-      const activeNoProxyList = !route.loading && status && status.route !== 'direct'
-        ? (Array.isArray(status.noProxy) ? status.noProxy : splitRules(draft.noProxy))
-        : []
-      const systemNoProxyList = !route.loading && status && status.route !== 'direct' && Array.isArray(status.systemNoProxy)
-        ? status.systemNoProxy
-        : []
-      const systemNoProxySet = new Set(systemNoProxyList)
-      const customNoProxyList = activeNoProxyList.filter((rule) => !systemNoProxySet.has(rule))
-      const activeCustomLoopback = !route.loading && status && status.route !== 'direct' && Array.isArray(status.activeLoopbackRules)
-        ? status.activeLoopbackRules
-        : []
-      const activeCustomLan = !route.loading && status && status.route !== 'direct' && Array.isArray(status.activeLanRules)
-        ? status.activeLanRules
-        : []
-      const bypassGroupCount = [systemNoProxyList, customNoProxyList, activeCustomLoopback, activeCustomLan]
-        .filter((list) => list.length > 0).length
-      const totalUniqueBypass = new Set([
-        ...activeNoProxyList,
-        ...activeCustomLoopback,
-        ...activeCustomLan,
-      ]).size
-      const noProxyDisplayCount = !route.loading && status && status.route !== 'direct'
-        ? (totalUniqueBypass > 0 ? totalUniqueBypass : (typeof status.noProxyCount === 'number' ? status.noProxyCount : 0))
-        : 0
-      const extraTelemetryFlags = !route.loading && status && status.route !== 'direct'
-        ? [
-            !status.bypassLoopback ? t('statusLoopbackOff') : '',
-            status.bypassLan ? t('statusLanDirect') : '',
-          ].filter(Boolean).join(' · ')
-        : ''
-      const activeBypassExtras = !route.loading && status && status.route !== 'direct'
-        ? [
-            status.bypassLoopback && activeCustomLoopback.length === 0 ? t('bypassFlagLoopback') : '',
-            status.bypassLan && activeCustomLan.length === 0 ? t('bypassFlagLan') : '',
-          ].filter(Boolean)
-        : []
-      const canExpandBypass = !route.loading && status && status.route !== 'direct' && totalUniqueBypass > 0
-      const bypassSummaryParts = []
-      if (systemNoProxyList.length > 0) {
-        bypassSummaryParts.push(t('bypassListSummarySystem').replace('{sys}', String(systemNoProxyList.length)))
-      }
-      if (customNoProxyList.length > 0) {
-        bypassSummaryParts.push(t('bypassListSummaryCustom').replace('{custom}', String(customNoProxyList.length)))
-      }
-      if (activeCustomLoopback.length > 0) {
-        bypassSummaryParts.push(t('bypassListSummaryLoopback').replace('{n}', String(activeCustomLoopback.length)))
-      }
-      if (activeCustomLan.length > 0) {
-        bypassSummaryParts.push(t('bypassListSummaryLan').replace('{n}', String(activeCustomLan.length)))
-      }
-      const bypassBadgeText = bypassSummaryParts.length > 0
-        ? bypassSummaryParts.join(' · ')
-        : `${noProxyDisplayCount} ${t('bypassCountLabel')}`
+      const {
+        isOnlyPolicy,
+        activeProxyHostsList,
+        systemNoProxyList,
+        customNoProxyList,
+        activeCustomLoopback,
+        activeCustomLan,
+        bypassGroupCount,
+        noProxyDisplayCount,
+        ruleCountLabel,
+        extraTelemetryFlags,
+        activeBypassExtras,
+        canExpandBypass,
+        bypassBadgeText,
+      } = React.useMemo(() => {
+        const only = !route.loading && status?.routingPolicy === 'only'
+        const proxied = !route.loading && status && status.route !== 'direct'
+        const proxyHostsList = only && proxied
+          ? (Array.isArray(status.proxyHosts) ? status.proxyHosts : splitRules(draft.proxyHosts))
+          : EMPTY_LIST
+        const noProxyList = proxied && !only
+          ? (Array.isArray(status.noProxy) ? status.noProxy : splitRules(draft.noProxy))
+          : EMPTY_LIST
+        const sysNoProxy = proxied && !only && Array.isArray(status.systemNoProxy)
+          ? status.systemNoProxy
+          : EMPTY_LIST
+        const sysSet = sysNoProxy.length ? new Set(sysNoProxy) : null
+        const customNoProxy = sysSet
+          ? noProxyList.filter((rule) => !sysSet.has(rule))
+          : noProxyList
+        const customLoopback = proxied && Array.isArray(status.activeLoopbackRules)
+          ? status.activeLoopbackRules
+          : EMPTY_LIST
+        const customLan = proxied && Array.isArray(status.activeLanRules)
+          ? status.activeLanRules
+          : EMPTY_LIST
+        const groupCount = (only
+          ? [proxyHostsList, customLoopback, customLan]
+          : [sysNoProxy, customNoProxy, customLoopback, customLan]
+        ).filter((list) => list.length > 0).length
+        const totalUnique = only
+          ? proxyHostsList.length
+          : new Set([...noProxyList, ...customLoopback, ...customLan]).size
+        const displayCount = proxied
+          ? (only
+              ? (proxyHostsList.length || (typeof status.proxyHostsCount === 'number' ? status.proxyHostsCount : 0))
+              : (totalUnique > 0 ? totalUnique : (typeof status.noProxyCount === 'number' ? status.noProxyCount : 0)))
+          : 0
+        const extraFlags = proxied
+          ? [
+              !status.bypassLoopback ? t('statusLoopbackOff') : '',
+              status.bypassLan ? t('statusLanDirect') : '',
+            ].filter(Boolean).join(' · ')
+          : ''
+        const bypassExtras = proxied
+          ? [
+              status.bypassLoopback && customLoopback.length === 0 ? t('bypassFlagLoopback') : '',
+              status.bypassLan && customLan.length === 0 ? t('bypassFlagLan') : '',
+            ].filter(Boolean)
+          : EMPTY_LIST
+        const summaryParts = []
+        if (!only && sysNoProxy.length > 0) {
+          summaryParts.push(t('bypassListSummarySystem').replace('{sys}', String(sysNoProxy.length)))
+        }
+        if (!only && customNoProxy.length > 0) {
+          summaryParts.push(t('bypassListSummaryCustom').replace('{custom}', String(customNoProxy.length)))
+        }
+        if (!only && customLoopback.length > 0) {
+          summaryParts.push(t('bypassListSummaryLoopback').replace('{n}', String(customLoopback.length)))
+        }
+        if (!only && customLan.length > 0) {
+          summaryParts.push(t('bypassListSummaryLan').replace('{n}', String(customLan.length)))
+        }
+        return {
+          isOnlyPolicy: only,
+          activeProxyHostsList: proxyHostsList,
+          systemNoProxyList: sysNoProxy,
+          customNoProxyList: customNoProxy,
+          activeCustomLoopback: customLoopback,
+          activeCustomLan: customLan,
+          bypassGroupCount: groupCount,
+          noProxyDisplayCount: displayCount,
+          ruleCountLabel: only ? t('proxyHostsCountLabel') : t('bypassCountLabel'),
+          extraTelemetryFlags: extraFlags,
+          activeBypassExtras: bypassExtras,
+          canExpandBypass: Boolean(proxied && (only ? proxyHostsList.length > 0 : totalUnique > 0)),
+          bypassBadgeText: only
+            ? `${displayCount} ${t('proxyHostsCountLabel')}`
+            : (summaryParts.length > 0
+                ? summaryParts.join(' · ')
+                : `${displayCount} ${t('bypassCountLabel')}`),
+        }
+      }, [route.loading, status, draft.noProxy, draft.proxyHosts, t])
 
       return h('div', { className: asGroup ? 'dshp-row' : 'dshp-row dshp-row-legacy' },
         restartMessage && h('div', { className: 'dshp-restartBanner', role: 'status' },
@@ -3165,9 +3517,9 @@ window.__ModuleLoader__.load({
                   'aria-expanded': bypassListOpen,
                   onClick: () => setBypassListOpen((before) => !before),
                 },
-                  h('span', null, `${noProxyDisplayCount} ${t('bypassCountLabel')}`),
+                  h('span', null, `${noProxyDisplayCount} ${ruleCountLabel}`),
                   h(ChevronIcon, { size: 11, up: bypassListOpen }))
-                : h('span', { className: 'dshp-statusMeta' }, `${noProxyDisplayCount} ${t('bypassCountLabel')}`)),
+                : h('span', { className: 'dshp-statusMeta' }, `${noProxyDisplayCount} ${ruleCountLabel}`)),
               extraTelemetryFlags && h('span', { className: 'dshp-statusMeta' }, extraTelemetryFlags)),
             h('button', {
               type: 'button',
@@ -3182,27 +3534,31 @@ window.__ModuleLoader__.load({
           bypassListOpen && canExpandBypass && h('div', { className: 'dshp-rangePanel' },
             h('div', { className: 'dshp-rangeHead' },
               h('span', { className: 'dshp-rangeTitleWrap' },
-                h('span', { className: 'dshp-rangeTitle' }, t('bypassListTitle')),
+                h('span', { className: 'dshp-rangeTitle' }, isOnlyPolicy ? t('proxyHostsListTitle') : t('bypassListTitle')),
                 h('span', { className: 'dshp-rangeBadge' }, bypassBadgeText)),
               h('button', {
                 type: 'button',
                 className: 'dshp-linkBtn',
                 onClick: () => setBypassListOpen(false),
               }, t('bypassListHide'))),
-            systemNoProxyList.length > 0 && h('div', { className: 'dshp-rangeBlock' },
+            isOnlyPolicy && activeProxyHostsList.length > 0 && h('div', { className: 'dshp-rangeBlock' },
+              bypassGroupCount > 1 && h('div', { className: 'dshp-ruleGroupLabel' }, t('proxyHostsLabel')),
+              h('div', { className: 'dshp-chips' },
+                activeProxyHostsList.map((rule) => h('span', { key: `only-${rule}`, className: 'dshp-ruleChip' }, rule)))),
+            !isOnlyPolicy && systemNoProxyList.length > 0 && h('div', { className: 'dshp-rangeBlock' },
               bypassGroupCount > 1 && h('div', { className: 'dshp-ruleGroupLabel' }, t('bypassListSystem')),
               h('div', { className: 'dshp-chips' },
                 systemNoProxyList.map((rule) => h('span', { key: `sys-${rule}`, className: 'dshp-ruleChip' }, rule)))),
-            customNoProxyList.length > 0 && h('div', { className: 'dshp-rangeBlock' },
+            !isOnlyPolicy && customNoProxyList.length > 0 && h('div', { className: 'dshp-rangeBlock' },
               bypassGroupCount > 1 && h('div', { className: 'dshp-ruleGroupLabel' }, t('bypassListCustom')),
               h('div', { className: 'dshp-chips' },
                 customNoProxyList.map((rule) => h('span', { key: `usr-${rule}`, className: 'dshp-ruleChip' }, rule)))),
             activeCustomLoopback.length > 0 && h('div', { className: 'dshp-rangeBlock' },
-              bypassGroupCount > 1 && h('div', { className: 'dshp-ruleGroupLabel' }, t('bypassListLoopback')),
+              (isOnlyPolicy || bypassGroupCount > 1) && h('div', { className: 'dshp-ruleGroupLabel' }, t('bypassListLoopback')),
               h('div', { className: 'dshp-chips' },
                 activeCustomLoopback.map((rule) => h('span', { key: `lb-${rule}`, className: 'dshp-ruleChip' }, rule)))),
             activeCustomLan.length > 0 && h('div', { className: 'dshp-rangeBlock' },
-              bypassGroupCount > 1 && h('div', { className: 'dshp-ruleGroupLabel' }, t('bypassListLan')),
+              (isOnlyPolicy || bypassGroupCount > 1) && h('div', { className: 'dshp-ruleGroupLabel' }, t('bypassListLan')),
               h('div', { className: 'dshp-chips' },
                 activeCustomLan.map((rule) => h('span', { key: `lan-${rule}`, className: 'dshp-ruleChip' }, rule)))),
             activeBypassExtras.length > 0 && h('div', { className: 'dshp-hint' },
@@ -3255,10 +3611,7 @@ window.__ModuleLoader__.load({
                 value: testTargetId,
                 disabled: globalTesting || saving,
                 t,
-                onChange: (nextId) => {
-                  setTestTargetId(nextId)
-                  setGlobalTestResult(null)
-                },
+                onChange: handleTargetChange,
               })),
             h('div', { className: 'dshp-testBarRight' },
               h('button', {
@@ -3434,7 +3787,9 @@ window.__ModuleLoader__.load({
               visibleProviders.map((provider) => {
                 const entry = provDrafts[provider.id] ?? { mode: 'inherit', proxy: '', testUrl: '' }
                 const isOverridden = entry.mode !== 'inherit' || Boolean(entry.testUrl) || expandedProvs.has(provider.id)
-                const activeMode = entry.mode === 'inherit' ? (draft.mode === 'direct' ? 'manual' : 'direct') : entry.mode
+                const activeMode = entry.mode === 'inherit'
+                  ? (expandedProvs.has(provider.id) && draft.mode === 'direct' ? 'manual' : 'inherit')
+                  : entry.mode
                 const appliedProv = appliedProviders[provider.id]
                 const probeTarget = probeTargets[provider.id] ?? null
                 const probeHost = probeTarget?.url ? displayHost(probeTarget.url) : ''
@@ -3644,7 +3999,7 @@ window.__ModuleLoader__.load({
               },
               onChange: (event) => {
                 setNewProvId(event.target.value)
-                if (suggestions.length > 0) openProvSuggestions()
+                if (suggestions.length > 0 && !provSuggestOpen) openProvSuggestions()
               },
               onKeyDown: (event) => {
                 if (event.key !== 'Enter') return
@@ -3701,29 +4056,6 @@ window.__ModuleLoader__.load({
               ? { right: Math.max(8, Math.round(window.innerWidth - rect.right)), bottom: Math.round(window.innerHeight - rect.top + 6) }
               : { right: Math.max(8, Math.round(window.innerWidth - rect.right)), top: Math.round(rect.bottom + 6) })
             setDiagScopeOpen(true)
-          }
-
-          const filteredLogs = logEntries.filter((item) => {
-            if (logFilter === 'proxied') return item.route && item.route !== 'direct'
-            if (logFilter === 'direct') return !item.route || item.route === 'direct'
-            if (logFilter === 'error') return item.ok === false || Boolean(item.error)
-            return true
-          })
-
-          const formatClock = (ts) => {
-            if (!ts) return ''
-            const d = new Date(ts)
-            const pad = (n) => String(n).padStart(2, '0')
-            return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
-          }
-
-          const shortLogTarget = (item) => {
-            try {
-              const u = new URL(item.url)
-              return `${u.host}${u.pathname === '/' ? '' : u.pathname}`
-            } catch {
-              return item.url || item.host || '—'
-            }
           }
 
           return h('div', { className: 'dshp-section dshp-blockDiv' },
@@ -3847,7 +4179,7 @@ window.__ModuleLoader__.load({
                       type: 'button',
                       className: 'dshp-pillBtn dshp-pillBtnGhost',
                       disabled: logLoading,
-                      onClick: () => void fetchRequestLogs(),
+                      onClick: () => void fetchRequestLogs(false),
                     },
                       h(RefreshIcon, { size: 11 }),
                       t('refresh')),
@@ -3858,48 +4190,7 @@ window.__ModuleLoader__.load({
                       onClick: () => void clearRequestLogs(),
                     }, t('logClearBtn')))),
 
-                filteredLogs.length === 0
-                  ? h('div', { className: 'dshp-hint' },
-                    logEntries.length === 0 ? t('logEmpty') : t('logEmptyFiltered'))
-                  : h('div', { className: 'dshp-logList' },
-                    filteredLogs.map((item) => {
-                      const rowDot = item.ok === null
-                        ? 'direct'
-                        : item.ok === false || item.error
-                          ? 'error'
-                          : item.decision === 'fallback-direct'
-                            ? 'warn'
-                            : 'active'
-                      const viaBadge = item.route && item.route !== 'direct'
-                        ? shortProxyLabel(item.endpoint) || t('logViaShort_proxied')
-                        : (label(t, 'logViaShort', item.decision) || t('direct'))
-                      const statusChip = item.error
-                        ? item.error
-                        : (item.status !== null ? `HTTP ${item.status}` : t('logPending'))
-                      const ms = typeof item.latencyMs === 'number' ? `${item.latencyMs} ms` : ''
-                      const rowTooltip = [
-                        `${item.method} ${item.url}`,
-                        item.provider ? `provider: ${item.provider}` : '',
-                        item.matchedRule ? `rule: ${item.matchedRule}` : '',
-                        item.fallbackReason ? `fallback: ${item.fallbackReason}` : '',
-                      ].filter(Boolean).join(' · ')
-                      return h('div', {
-                        key: `req-${item.id}`,
-                        className: 'dshp-logRow',
-                        title: rowTooltip,
-                      },
-                        h('div', { className: 'dshp-logMain' },
-                          h('span', { className: 'dshp-dot', 'data-state': rowDot }),
-                          h('span', { className: 'dshp-logMethod' }, item.method || 'GET'),
-                          h('span', { className: 'dshp-logUrl' }, shortLogTarget(item)),
-                          h('span', { className: 'dshp-logTime' }, formatClock(item.at))),
-                        h('div', { className: 'dshp-logMeta' },
-                          h('span', { className: 'dshp-testChip' }, viaBadge),
-                          h('span', {
-                            className: `dshp-testChip${item.ok === false || item.error ? ' dshp-testChipWarn' : ''}`,
-                          }, [statusChip, ms].filter(Boolean).join(' · ')),
-                          item.provider && h('span', { className: 'dshp-provId' }, item.provider)))
-                    })))))
+                h(RequestLogList, { t, entries: logEntries, filter: logFilter }))))
         })())
     }
 
@@ -3913,8 +4204,28 @@ window.__ModuleLoader__.load({
       const [menuTesting, setMenuTesting] = React.useState(false)
       const [menuTestResult, setMenuTestResult] = React.useState(null)
       const menuTestSeqRef = React.useRef(0)
+      const quickAbortRef = React.useRef(null)
       const button = React.useRef(null)
       const popup = React.useRef(null)
+
+      const abortQuickProbe = React.useCallback(() => {
+        if (quickAbortRef.current) {
+          quickAbortRef.current.abort()
+          quickAbortRef.current = null
+        }
+      }, [])
+
+      const dismissMenuTest = React.useCallback(() => {
+        menuTestSeqRef.current += 1
+        abortQuickProbe()
+        setMenuTestResult(null)
+      }, [abortQuickProbe])
+
+      React.useEffect(() => () => { abortQuickProbe() }, [abortQuickProbe])
+
+      React.useEffect(() => {
+        if (!open) abortQuickProbe()
+      }, [open, abortQuickProbe])
 
       const ready = snapshot.status === 'ready'
       const value = snapshot.value ?? {}
@@ -3940,11 +4251,13 @@ window.__ModuleLoader__.load({
         const inside = (target) => popup.current?.contains(target) || button.current?.contains(target)
         const onPointerDown = (event) => { if (!inside(event.target)) setOpen(false) }
         const onKeyDown = (event) => {
+          if (handleMenuKeyNav(event, popup.current)) return
           if (event.key !== 'Escape') return
           event.preventDefault()
           event.stopPropagation()
           event.stopImmediatePropagation?.()
           setOpen(false)
+          button.current?.focus?.()
         }
         const close = () => setOpen(false)
         const onScroll = (event) => {
@@ -3987,31 +4300,36 @@ window.__ModuleLoader__.load({
         }
       }, [error])
 
+      const writable = ready && snapshot.writable
+
       const show = () => {
         const rect = button.current?.getBoundingClientRect()
         if (!rect) return
         setError('')
-        setAnchor({ left: Math.round(rect.left), bottom: Math.round(window.innerHeight - rect.top + 8) })
-        setOpen((before) => {
-          const next = !before
-          if (next) {
-            setMenuTestResult(null)
-            void route.refresh(true)
-          }
-          return next
-        })
+        const next = !open
+        if (next) {
+          const menuW = 296
+          const clampedLeft = Math.max(8, Math.min(Math.round(rect.left), Math.max(8, window.innerWidth - menuW - 8)))
+          const clampedBottom = Math.max(8, Math.min(Math.round(window.innerHeight - rect.top + 8), Math.max(8, window.innerHeight - 160)))
+          setAnchor({ left: clampedLeft, bottom: clampedBottom })
+          dismissMenuTest()
+          void route.refresh(true)
+        } else {
+          abortQuickProbe()
+        }
+        setOpen(next)
       }
 
       const select = async (next) => {
         setOpen(false)
-        if (!ready || saving || next === mode) return
+        if (!writable || saving || next === mode) return
         if (next === 'manual' && !proxyValid(value.proxy)) {
           setError(t('manualMissing'))
           return
         }
         setSaving(true)
         setError('')
-        setMenuTestResult(null)
+        dismissMenuTest()
         try {
           const accepted = await scope.set('mode', next)
           if (!accepted) setError(t('saveFailed'))
@@ -4029,17 +4347,49 @@ window.__ModuleLoader__.load({
         const wantExit = value.detectExitIp !== false
         setMenuTesting(true)
         const url = new URL(TEST_PATH, document.baseURI)
-        const exitAbort = wantExit ? new AbortController() : null
-        const exitPromise = wantExit
-          ? fetch(url, {
+        abortQuickProbe()
+        const quickAbort = new AbortController()
+        quickAbortRef.current = quickAbort
+        const speculativeAbort = wantExit ? new AbortController() : null
+        const fetchQuickExit = (explicitVia = '', parentAbort = quickAbort) => {
+          const reqAbort = new AbortController()
+          const timer = window.setTimeout(() => reqAbort.abort(), 10_000)
+          const onParentAbort = () => reqAbort.abort()
+          const onQuickAbort = () => reqAbort.abort()
+          if (parentAbort?.signal.aborted || quickAbort.signal.aborted) reqAbort.abort()
+          else {
+            if (parentAbort && parentAbort !== quickAbort) {
+              parentAbort.signal.addEventListener('abort', onParentAbort, { once: true })
+            }
+            quickAbort.signal.addEventListener('abort', onQuickAbort, { once: true })
+          }
+          return fetch(url, {
             method: 'POST',
             credentials: 'same-origin',
             cache: 'no-store',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ mode: 'exit-ip' }),
-            signal: exitAbort.signal,
-          }).then((r) => r.json().catch(() => null)).catch(() => null)
-          : null
+            body: JSON.stringify({
+              mode: 'exit-ip',
+              ...(explicitVia ? { via: explicitVia, force: true } : {}),
+            }),
+            signal: reqAbort.signal,
+          })
+            .then((r) => r.json().catch(() => null))
+            .catch(() => null)
+            .finally(() => {
+              window.clearTimeout(timer)
+              if (parentAbort && parentAbort !== quickAbort) {
+                parentAbort.signal.removeEventListener('abort', onParentAbort)
+              }
+              quickAbort.signal.removeEventListener('abort', onQuickAbort)
+            })
+        }
+        const exitPromise = wantExit ? fetchQuickExit('', speculativeAbort) : null
+
+        const connAbort = new AbortController()
+        const connTimer = window.setTimeout(() => connAbort.abort(), 12_000)
+        const onConnParentAbort = () => connAbort.abort()
+        quickAbort.signal.addEventListener('abort', onConnParentAbort, { once: true })
 
         try {
           const response = await fetch(url, {
@@ -4048,7 +4398,7 @@ window.__ModuleLoader__.load({
             cache: 'no-store',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify(wantExit ? { includeExit: false } : {}),
-            signal: AbortSignal.timeout(12000),
+            signal: connAbort.signal,
           })
           const result = await response.json().catch(() => null)
           const resolved = result && typeof result === 'object'
@@ -4060,10 +4410,43 @@ window.__ModuleLoader__.load({
           }
           void routeStore.refresh(true, true)
           if (!attachExitLater) {
-            exitAbort?.abort()
+            speculativeAbort?.abort()
           } else if (exitPromise) {
-            void exitPromise.then((exitRes) => {
+            const finalExitPromise = resolved.fallbackActive
+              ? (speculativeAbort?.abort(), fetchQuickExit('direct', quickAbort))
+              : exitPromise
+            void finalExitPromise.then((exitRes) => {
               if (menuTestSeqRef.current !== seq) return
+              if (resolved.route !== 'direct' && exitRes?.route === 'direct' && !exitRes?.skipped) {
+                void fetchQuickExit('proxy', quickAbort).then((retryRes) => {
+                  if (menuTestSeqRef.current !== seq) return
+                  setMenuTestResult((current) => {
+                    if (!current) return current
+                    if (retryRes?.ok) {
+                      return {
+                        ...current,
+                        exitLoading: false,
+                        exitError: null,
+                        exit: {
+                          ip: retryRes.ip ?? null,
+                          country: retryRes.country ?? null,
+                          region: retryRes.region ?? null,
+                          city: retryRes.city ?? null,
+                          org: retryRes.org ?? null,
+                          colo: retryRes.colo ?? null,
+                          source: retryRes.source ?? null,
+                        },
+                      }
+                    }
+                    return {
+                      ...current,
+                      exitLoading: false,
+                      exitError: { code: retryRes?.code ?? 'timeout', error: retryRes?.error ?? '' },
+                    }
+                  })
+                })
+                return
+              }
               setMenuTestResult((current) => {
                 if (!current) return current
                 if (exitRes?.skipped) {
@@ -4097,11 +4480,13 @@ window.__ModuleLoader__.load({
             })
           }
         } catch {
-          exitAbort?.abort()
+          speculativeAbort?.abort()
           if (menuTestSeqRef.current === seq) {
             setMenuTestResult({ ok: false, code: 'network-error', error: t('statusUnavailable') })
           }
         } finally {
+          window.clearTimeout(connTimer)
+          quickAbort.signal.removeEventListener('abort', onConnParentAbort)
           setMenuTesting(false)
         }
       }
@@ -4151,6 +4536,7 @@ window.__ModuleLoader__.load({
             'aria-checked': candidate === mode,
             className: 'dshp-menuItem',
             'data-active': candidate === mode ? 'true' : undefined,
+            disabled: !writable || saving,
             onClick: () => void select(candidate),
           },
             h('span', null, t(candidate)),
@@ -4173,7 +4559,7 @@ window.__ModuleLoader__.load({
             className: 'dshp-menuItem',
             disabled: route.refreshing,
             onClick: () => {
-              setMenuTestResult(null)
+              dismissMenuTest()
               void route.refresh(true)
             },
           },
@@ -4184,10 +4570,7 @@ window.__ModuleLoader__.load({
             t,
             res: menuTestResult,
             compact: true,
-            onDismiss: () => {
-              menuTestSeqRef.current += 1
-              setMenuTestResult(null)
-            },
+            onDismiss: dismissMenuTest,
           })),
 
         error && h('div', { className: 'dshp-quickError', role: 'alert' }, error))
@@ -4262,7 +4645,9 @@ window.__ModuleLoader__.load({
       let toastEl = null
       let toastTimer = null
       let toastHovered = false
-      let toastExpanded = false
+      let toastEscHandler = null
+      let toastSeq = 0
+      let pluginDisposed = false
 
       const clearToastTimer = () => {
         if (toastTimer !== null) {
@@ -4272,18 +4657,22 @@ window.__ModuleLoader__.load({
       }
 
       const dismissCommandToast = () => {
+        toastSeq += 1
         clearToastTimer()
+        if (toastEscHandler) {
+          window.removeEventListener('keydown', toastEscHandler, true)
+          toastEscHandler = null
+        }
         if (toastEl) {
           toastEl.remove()
           toastEl = null
         }
         toastHovered = false
-        toastExpanded = false
       }
 
       const scheduleToastDismiss = (delayMs = 8000) => {
         clearToastTimer()
-        if (toastHovered || toastExpanded || !delayMs || delayMs <= 0) return
+        if (toastHovered || !delayMs || delayMs <= 0) return
         toastTimer = window.setTimeout(() => {
           dismissCommandToast()
         }, delayMs)
@@ -4321,7 +4710,7 @@ window.__ModuleLoader__.load({
         delayMs = 8000,
         bodyNodes = [],
       }) => {
-        if (typeof document === 'undefined' || !document.body) return
+        if (pluginDisposed || typeof document === 'undefined' || !document.body) return
         dismissCommandToast()
 
         const el = document.createElement('div')
@@ -4381,6 +4770,7 @@ window.__ModuleLoader__.load({
         }
 
         const autoDismiss = !loading && !sticky && delayMs > 0
+        let barEl = null
         if (autoDismiss) {
           const barWrap = document.createElement('div')
           barWrap.className = 'dshp-ctBarWrap'
@@ -4389,6 +4779,7 @@ window.__ModuleLoader__.load({
           bar.style.animationDuration = `${delayMs}ms`
           barWrap.appendChild(bar)
           el.appendChild(barWrap)
+          barEl = bar
         }
 
         el.addEventListener('mouseenter', () => {
@@ -4397,9 +4788,28 @@ window.__ModuleLoader__.load({
         })
         el.addEventListener('mouseleave', () => {
           toastHovered = false
-          if (autoDismiss) scheduleToastDismiss(delayMs)
+          if (autoDismiss) {
+            if (barEl) {
+              barEl.style.animation = 'none'
+              const targetBar = barEl
+              window.requestAnimationFrame(() => {
+                if (toastEl !== el) return
+                targetBar.style.animation = ''
+                targetBar.style.animationDuration = `${delayMs}ms`
+              })
+            }
+            scheduleToastDismiss(delayMs)
+          }
         })
 
+        toastEscHandler = (event) => {
+          if (event.key !== 'Escape') return
+          event.preventDefault()
+          event.stopPropagation()
+          event.stopImmediatePropagation?.()
+          dismissCommandToast()
+        }
+        window.addEventListener('keydown', toastEscHandler, true)
         document.body.appendChild(el)
         toastEl = el
         if (autoDismiss) scheduleToastDismiss(delayMs)
@@ -4477,8 +4887,15 @@ window.__ModuleLoader__.load({
         }
 
         const hasDetails = kvRows.length > 0 || plainLines.length > 0
+        const inferredTitle = /^URL 路由诊断/.test(firstLine)
+          ? t('diagUrlTitle')
+          : /^出站网络代理命令用法/.test(firstLine)
+            ? '/proxy help'
+            : /^代理不可达自动回退/.test(firstLine)
+              ? t('fallbackDirect')
+              : t('cmdToastTitleStatus')
         mountToastShell({
-          title: options?.title || (isError ? t('cmdToastErr') : t('cmdToastTitleStatus')),
+          title: options?.title || (isError ? t('cmdToastErr') : inferredTitle),
           state: isError ? 'error' : 'active',
           loading: Boolean(options?.loading),
           sticky: hasDetails,
@@ -4542,6 +4959,8 @@ window.__ModuleLoader__.load({
               org: exitMatch[3]?.trim() || '',
             }
           : null
+        const fallbackActive = head.includes('已自动回退')
+        const bypassed = head.includes('命中绕过规则')
         return {
           ok,
           provider: providerId,
@@ -4549,28 +4968,29 @@ window.__ModuleLoader__.load({
           status: statusMatch ? Number(statusMatch[1]) : undefined,
           route: routeMatch ? (head.match(/(socks5|http\(s\)|https?)\s*→/i)?.[1] || 'http') : 'direct',
           endpoint: routeMatch ? routeMatch[1] : '',
+          fallbackActive,
+          bypassed,
           exit,
           url: targetUrl,
           error: errMsg,
         }
       }
 
-      const handleProxyCommandResult = (sessionId, result) => {
-        if (!result || typeof result !== 'object') return
-        const reason = detectCommandFeedbackReason(sessionId)
-        const shouldShow = reason !== null || result.kind === 'error'
+      const renderCommandOutputHud = (result, reason = null, expectedSeq = null) => {
+        if (pluginDisposed || !result || typeof result !== 'object') return
+        if (expectedSeq !== null && toastSeq !== expectedSeq) return
         const rawText = String(result.text ?? '').trim()
-        void routeStore.refresh(false, true)
-        if (!shouldShow) return
+        const statusRefreshPromise = routeStore.refresh(false, true)
 
-        // Route all manually typed `/proxy <subcommand>` outputs into the same structured HUD cards.
-        if (result.kind !== 'error' && /^模式[:：]/.test(rawText)) {
+        // Route structured outputs into matching glassmorphism HUD cards.
+        if (result.kind !== 'error' && /^模式[:：]/.test(rawText) && !rawText.includes('URL 路由诊断')) {
           const cached = routeStore.getSnapshot()?.status
           if (cached) showStatusHud(cached)
-          const url = new URL(STATUS_PATH, document.baseURI)
-          fetch(url, { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(8000) })
-            .then((r) => (r.ok ? r.json() : null))
-            .then((st) => { if (st) showStatusHud(st) })
+          const seqAfterCached = toastSeq
+          void statusRefreshPromise
+            .then((st) => {
+              if (!pluginDisposed && st && toastSeq === seqAfterCached) showStatusHud(st)
+            })
             .catch(() => {})
           return
         }
@@ -4578,7 +4998,8 @@ window.__ModuleLoader__.load({
           showTestHud(parseHostTestOutput(rawText, result.kind === 'error'))
           return
         }
-        if (result.kind !== 'error' && (/^最近\s*\d+\s*条出站/.test(rawText) || /^暂无出站/.test(rawText))) {
+        if (result.kind !== 'error' && (/^最近出站请求日志/.test(rawText) || /^最近\s*\d+\s*条出站/.test(rawText) || /^暂无出站/.test(rawText))) {
+          const seqBefore = toastSeq
           const url = new URL(DIAGNOSE_PATH, document.baseURI)
           fetch(url, {
             method: 'POST',
@@ -4589,8 +5010,16 @@ window.__ModuleLoader__.load({
             signal: AbortSignal.timeout(8000),
           })
             .then((r) => (r.ok ? r.json() : null))
-            .then((data) => { showLogHud(Array.isArray(data?.entries) ? data.entries : []) })
-            .catch(() => showCommandToast(result, reason, { title: t('cmdToastTitleLog') }))
+            .then((data) => {
+              if (!pluginDisposed && toastSeq === seqBefore) {
+                showLogHud(Array.isArray(data?.entries) ? data.entries : [])
+              }
+            })
+            .catch(() => {
+              if (!pluginDisposed && toastSeq === seqBefore) {
+                showCommandToast(result, reason, { title: t('cmdToastTitleLog') })
+              }
+            })
           return
         }
         if (result.kind !== 'error' && /^已(?:切换|开启|关闭|清空|更新|设置)/.test(rawText)) {
@@ -4601,12 +5030,22 @@ window.__ModuleLoader__.load({
         showCommandToast(result, reason)
       }
 
+      const handleProxyCommandResult = (sessionId, result) => {
+        if (!result || typeof result !== 'object') return
+        const reason = detectCommandFeedbackReason(sessionId)
+        const shouldShow = reason !== null || result.kind === 'error'
+        void routeStore.refresh(false, true)
+        if (!shouldShow) return
+        renderCommandOutputHud(result, reason)
+      }
+
       ctx.effect(() => {
         const disposeListener = ctx.on('command/executed', (sessionId, name, result) => {
           if (name !== 'proxy') return
           handleProxyCommandResult(sessionId, result)
         })
         return () => {
+          pluginDisposed = true
           disposeListener?.()
           dismissCommandToast()
         }
@@ -4618,6 +5057,12 @@ window.__ModuleLoader__.load({
           return
         }
         const isProxy = Boolean(st.route && st.route !== 'direct')
+        const isDirectError = !isProxy
+          && st.mode !== 'direct'
+          && st.code
+          && st.code !== 'direct'
+          && st.code !== 'applied'
+          && !(st.mode === 'system' && st.code === 'system-unavailable')
         let state = 'active'
         let badgeText = t('direct')
         let badgeState = ''
@@ -4626,19 +5071,26 @@ window.__ModuleLoader__.load({
           badgeText = t('cmdToastStatusFallback')
           badgeState = 'warn'
         } else if (isProxy) {
-          if (st.proxyReachable === false) {
+          if (st.proxyReachable === false || st.proxyDegraded) {
             state = 'error'
-            badgeText = t('cmdToastStatusOffline')
+            badgeText = st.proxyReachable === false
+              ? t('cmdToastStatusOffline')
+              : (label(t, 'test', st.proxyDegraded.code) || t('cmdToastStatusOffline'))
             badgeState = 'error'
           } else {
             state = 'active'
             badgeText = t('cmdToastStatusOnline')
             badgeState = 'active'
           }
+        } else if (isDirectError) {
+          state = 'error'
+          badgeText = label(t, 'code', st.code)
+          badgeState = 'error'
         }
 
         const modeLabel = t(st.mode) || String(st.mode || 'direct')
-        const modeVal = st.mode === 'system' && st.source ? `${modeLabel} (${st.source})` : modeLabel
+        const translatedSource = st.source && st.source !== 'none' ? label(t, 'source', st.source) : ''
+        const modeVal = st.mode === 'system' && translatedSource ? `${modeLabel} (${translatedSource})` : modeLabel
         let routeVal = t('direct')
         if (st.fallbackActive) {
           routeVal = displayEndpoint(st.configuredEndpoint) || t('direct')
@@ -4656,27 +5108,37 @@ window.__ModuleLoader__.load({
         const sysRaw = sys?.endpoint || sys?.http || sys?.https || sys?.all || ''
         if (sys && sysRaw && sysRaw !== (st.httpEndpoint || st.httpsEndpoint)) {
           const sysEp = displayEndpoint(sysRaw)
-          grid.appendChild(makeKvRow(t('cmdToastStatusSysProxy'), sysEp, { mono: true, sub: sys.source || '' }))
+          const sysSub = sys.source && sys.source !== 'none' ? label(t, 'source', sys.source) : ''
+          grid.appendChild(makeKvRow(t('cmdToastStatusSysProxy'), sysEp, { mono: true, sub: sysSub }))
         }
 
         const providers = st.providers && typeof st.providers === 'object' ? Object.entries(st.providers) : []
         if (providers.length > 0) {
           const pText = providers
-            .map(([id, p]) => `${id}: ${p?.mode === 'manual' && p?.proxy ? shortProxyLabel(p.proxy) : (t(p?.mode) || p?.mode || 'inherit')}`)
+            .map(([id, p]) => {
+              const ep = p?.configuredEndpoint || p?.endpoint || p?.proxy || ''
+              if (p?.fallbackActive) return `${id}: ${t('statusBadgeFallback')}`
+              if (p?.mode === 'manual' && ep) return `${id}: ${shortProxyLabel(ep)}`
+              return `${id}: ${t(p?.mode) || p?.mode || 'inherit'}`
+            })
             .join(' · ')
           grid.appendChild(makeKvRow(`${t('cmdToastStatusProviders')} (${providers.length})`, pText))
         }
 
         const envOn = Boolean(st.exportedEnv ?? st.exportEnv)
-        const bypassCount = typeof st.noProxyCount === 'number'
-          ? st.noProxyCount
-          : (Array.isArray(st.effectiveBypass) ? st.effectiveBypass.length : null)
+        const isOnly = st.routingPolicy === 'only'
+        const ruleCount = isOnly
+          ? (typeof st.proxyHostsCount === 'number' ? st.proxyHostsCount : (Array.isArray(st.proxyHosts) ? st.proxyHosts.length : null))
+          : (typeof st.noProxyCount === 'number' ? st.noProxyCount : (Array.isArray(st.effectiveBypass) ? st.effectiveBypass.length : null))
         const chips = document.createElement('div')
         chips.className = 'dshp-ctChips'
         chips.appendChild(makeChip(`${t('fallbackDirect')} ${st.fallbackDirect !== false ? t('cmdToastStatusOn') : t('cmdToastStatusOff')}`, st.fallbackDirect !== false))
         chips.appendChild(makeChip(`${t('cmdToastStatusEnv')} ${envOn ? t('cmdToastStatusOn') : t('cmdToastStatusOff')}`, envOn))
-        if (bypassCount !== null) {
-          chips.appendChild(makeChip(t('cmdToastBypassCount').replace('{n}', String(bypassCount)), false))
+        if (ruleCount !== null) {
+          chips.appendChild(makeChip(
+            t(isOnly ? 'cmdToastProxyHostsCount' : 'cmdToastBypassCount').replace('{n}', String(ruleCount)),
+            isOnly && ruleCount > 0,
+          ))
         }
 
         mountToastShell({
@@ -4696,9 +5158,10 @@ window.__ModuleLoader__.load({
         }
         const ok = Boolean(res.ok)
         const isProxy = Boolean(res.route && res.route !== 'direct')
+        const isFallback = Boolean(res.fallbackActive)
         const routeVal = isProxy
           ? `${String(res.route).toUpperCase()} → ${displayEndpoint(res.endpoint) || '—'}`
-          : t('direct')
+          : (isFallback ? t('testFallbackDirect') : (res.bypassed ? t('testBypassed') : t('direct')))
 
         const badgeParts = []
         if (typeof res.latencyMs === 'number') badgeParts.push(`${Math.round(res.latencyMs)} ms`)
@@ -4709,7 +5172,10 @@ window.__ModuleLoader__.load({
         if (!ok) {
           const errEl = document.createElement('div')
           errEl.className = 'dshp-ctErrText'
-          errEl.textContent = probeErrorLabel(t, res)
+          const reason = probeErrorLabel(t, res)
+          errEl.textContent = res.code === 'network-error' && res.error && res.error !== reason
+            ? `${reason} · ${res.error}`
+            : reason
           nodes.push(errEl)
         }
 
@@ -4733,6 +5199,8 @@ window.__ModuleLoader__.load({
           if (res.exit.org) {
             grid.appendChild(makeKvRow(t('cmdToastFieldAsn'), String(res.exit.org)))
           }
+        } else if (ok && res.exitError) {
+          grid.appendChild(makeKvRow(t('cmdToastFieldExit'), t('testExitFailed')))
         }
         const probeUrl = res.url || res.targetUrl || ''
         if (probeUrl) {
@@ -4740,11 +5208,12 @@ window.__ModuleLoader__.load({
         }
         nodes.push(grid)
 
+        const hudState = !ok ? 'error' : (isFallback ? 'warn' : 'active')
         mountToastShell({
           title: t('cmdToastTitleTest'),
-          state: ok ? 'active' : 'error',
+          state: hudState,
           badgeText,
-          badgeState: ok ? 'active' : 'error',
+          badgeState: hudState,
           sticky: true,
           bodyNodes: nodes,
         })
@@ -4775,7 +5244,11 @@ window.__ModuleLoader__.load({
 
           const dot = document.createElement('span')
           dot.className = 'dshp-dot'
-          const dotState = e?.error ? 'error' : (e?.via === 'fallback-direct' ? 'warn' : (e?.route && e.route !== 'direct' ? 'active' : ''))
+          const dotState = (e?.ok === false || e?.error)
+            ? 'error'
+            : ((e?.decision === 'fallback-direct' || e?.via === 'fallback-direct')
+                ? 'warn'
+                : (e?.route && e.route !== 'direct' ? 'active' : ''))
           if (dotState) dot.setAttribute('data-state', dotState)
           top.appendChild(dot)
 
@@ -4859,147 +5332,295 @@ window.__ModuleLoader__.load({
         })
       }
 
-      // Native `/proxy` bare-invocation quick picker via `commandUi.decorate` (DSH 0.4+).
-      // Executes purely on the client via HTTP routes & config scope so it never writes
+      // Shared pure-client `/proxy <args>` executor via plugin HTTP routes & config scope.
+      // Never invokes `remote.commands.execute`, so neither bare `/proxy` nor typed
+      // `/proxy status|test|why|log|direct|system|manual|fallback|provider` writes
       // `command/run` / `command/done` rows into conversation history.
-      // Typing `/proxy <args>` still goes straight to the Host command handler.
+      const executeClientProxyCommand = async (rawArgs, sessionId = '') => {
+        const text = String(rawArgs ?? '').trim()
+        const tokens = text ? text.split(/\s+/) : []
+        const sub = (tokens[0] ?? 'status').toLowerCase()
+        const cmdSeq = ++toastSeq
+        let expectedSeq = cmdSeq
+
+        try {
+          // 1. `/proxy` or `/proxy status` (no target URL) -> direct status HUD (single refresh)
+          if (!text || ((sub === 'status' || sub === 'st') && !tokens[1])) {
+            const st = await routeStore.refresh(true, true)
+            if (pluginDisposed || toastSeq !== expectedSeq) return
+            if (!st) throw new Error(t('statusUnavailable'))
+            showStatusHud(st)
+            return
+          }
+
+          // 2. `/proxy test [url|provider]` -> live test HUD
+          if (sub === 'test' || sub === 'probe' || sub === 'ping') {
+            const snap = scope.getSnapshot()
+            const cfg = fromSnapshot(snap)
+            const configuredProvs = readProviders(snap?.value?.providers)
+            const target = tokens[1] ?? ''
+            mountToastShell({ title: t('cmdToastTesting'), loading: true })
+            expectedSeq = toastSeq
+            const payload = {
+              includeExit: cfg.detectExitIp !== false,
+              ...(sessionId ? { sessionId } : {}),
+            }
+            if (!target) {
+              payload.useDefaultProvider = true
+            } else {
+              let avail = routeStore.getSnapshot()?.status?.availableProviders
+              if (!Array.isArray(avail)) {
+                const hydrated = await routeStore.refresh(false, true)
+                if (pluginDisposed || toastSeq !== expectedSeq) return
+                avail = hydrated?.availableProviders ?? []
+              }
+              const knownProviders = new Set([
+                ...Object.keys(configuredProvs),
+                ...avail.map((p) => p?.id).filter(Boolean),
+              ])
+              if (!target.includes('://') && knownProviders.has(target)) {
+                payload.provider = target
+              } else {
+                payload.url = target
+              }
+            }
+            const url = new URL(TEST_PATH, document.baseURI)
+            const res = await fetch(url, {
+              method: 'POST',
+              credentials: 'same-origin',
+              cache: 'no-store',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify(payload),
+              signal: AbortSignal.timeout(15000),
+            })
+            const data = await res.json().catch(() => null)
+            if (pluginDisposed || toastSeq !== expectedSeq) return
+            if (!res.ok && !data) throw new Error(`HTTP ${res.status}`)
+            void routeStore.refresh(false, true)
+            showTestHud(data || { ok: false, error: `HTTP ${res.status}` })
+            return
+          }
+
+          // 3. `/proxy log [limit]` (read-only view; `clear` or invalid args fall through to COMMAND_PATH)
+          const rawLogArg = tokens[1] ?? ''
+          if ((sub === 'log' || sub === 'logs') && (!rawLogArg || (/^\d+$/.test(rawLogArg) && Number(rawLogArg) >= 1))) {
+            const limit = rawLogArg ? Math.min(Number(rawLogArg), 80) : 15
+            const url = new URL(DIAGNOSE_PATH, document.baseURI)
+            const res = await fetch(url, {
+              method: 'POST',
+              credentials: 'same-origin',
+              cache: 'no-store',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ action: 'logs', limit }),
+              signal: AbortSignal.timeout(8000),
+            })
+            if (!res.ok) throw new Error(`HTTP ${res.status}`)
+            const data = await res.json()
+            if (pluginDisposed || toastSeq !== expectedSeq) return
+            showLogHud(Array.isArray(data?.entries) ? data.entries : [])
+            return
+          }
+
+          // 4. All other subcommands (`why`, `log clear`, `direct`, `system`, `manual`, `fallback`, `provider`, `help`, shorthand)
+          const url = new URL(COMMAND_PATH, document.baseURI)
+          const res = await fetch(url, {
+            method: 'POST',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              rawInput: text,
+              ...(sessionId ? { sessionId } : {}),
+            }),
+            signal: AbortSignal.timeout(15000),
+          })
+          const data = await res.json().catch(() => null)
+          if (pluginDisposed || toastSeq !== expectedSeq) return
+          if (!res.ok && !data) throw new Error(`HTTP ${res.status}`)
+          renderCommandOutputHud(
+            {
+              kind: data?.kind === 'error' || data?.ok === false ? 'error' : 'success',
+              text: String(data?.text ?? ''),
+            },
+            null,
+            expectedSeq,
+          )
+        } catch (err) {
+          if (!pluginDisposed && toastSeq === expectedSeq) {
+            showSwitchHud(t('cmdToastErr'), err?.message || t('saveFailed'), 'error')
+          }
+        }
+      }
+
+      // Pure client-side `/proxy` slash command via `commandUi.register` (like built-in `/model`).
+      // Host skips `ctx.commands.register` when the Web surface (`connection`) is active, so
+      // bare `/proxy` opens `popupSelect` directly and never writes `command/run` / `command/done`.
       ctx.inject(['commandUi'], (cmdUiCtx) => {
         const commandUi = cmdUiCtx.commandUi
-        if (typeof commandUi?.decorate !== 'function') return
-        cmdUiCtx.effect(() => commandUi.decorate({
-          name: 'proxy',
-          available: () => true,
-          ui: {
-            kind: 'popupSelect',
-            searchLabels: () => ({
-              placeholder: t('cmdSearchPlaceholder'),
-              empty: t('cmdSearchEmpty'),
-              noResults: t('cmdSearchNoResults'),
-            }),
-            options: async () => {
-              const cfg = fromSnapshot(scope.getSnapshot())
-              const hasManual = proxyValid(cfg.proxy)
-              const manualDetail = hasManual
-                ? shortProxyLabel(cfg.proxy)
-                : t('cmdOptManualNeedUrl')
-              return [
-                {
-                  id: 'status',
-                  label: t('cmdOptStatus'),
-                  detail: t('cmdOptStatusDetail'),
-                },
-                {
-                  id: 'test',
-                  label: t('cmdOptTest'),
-                  detail: t('cmdOptTestDetail'),
-                },
-                {
-                  id: 'log',
-                  label: t('cmdOptLog'),
-                  detail: t('cmdOptLogDetail'),
-                },
-                {
-                  id: 'direct',
-                  label: t('cmdOptDirect'),
-                  detail: `${cfg.mode === 'direct' ? t('cmdOptCurrentPrefix') : ''}${t('cmdOptDirectDetail')}`,
-                },
-                {
-                  id: 'system',
-                  label: t('cmdOptSystem'),
-                  detail: `${cfg.mode === 'system' ? t('cmdOptCurrentPrefix') : ''}${t('cmdOptSystemDetail')}`,
-                },
-                {
-                  id: 'manual',
-                  label: t('cmdOptManual'),
-                  detail: `${cfg.mode === 'manual' ? t('cmdOptCurrentPrefix') : ''}${manualDetail}`,
-                },
-                {
-                  id: cfg.fallbackDirect ? 'fallback off' : 'fallback on',
-                  label: cfg.fallbackDirect ? t('cmdOptFallbackOff') : t('cmdOptFallbackOn'),
-                  detail: cfg.fallbackDirect ? t('cmdOptFallbackOffDetail') : t('cmdOptFallbackOnDetail'),
-                },
-              ]
-            },
-            onSelect: async (option, session) => {
-              const id = String(option?.id || '')
-              try {
-                if (id === 'status') {
-                  const url = new URL(STATUS_PATH, document.baseURI)
-                  url.searchParams.set('refresh', '1')
-                  const res = await fetch(url, { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(8000) })
-                  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-                  const st = await res.json()
-                  void routeStore.refresh(false, true)
-                  showStatusHud(st)
-                  return
+        const popupUi = {
+          kind: 'popupSelect',
+          searchLabels: () => ({
+            placeholder: t('cmdSearchPlaceholder'),
+            empty: t('cmdSearchEmpty'),
+            noResults: t('cmdSearchNoResults'),
+          }),
+          options: async () => {
+            const cfg = fromSnapshot(scope.getSnapshot())
+            const hasManual = proxyValid(cfg.proxy)
+            const manualDetail = hasManual
+              ? shortProxyLabel(cfg.proxy)
+              : t('cmdOptManualNeedUrl')
+            return [
+              {
+                id: 'status',
+                label: t('cmdOptStatus'),
+                detail: t('cmdOptStatusDetail'),
+              },
+              {
+                id: 'test',
+                label: t('cmdOptTest'),
+                detail: t('cmdOptTestDetail'),
+              },
+              {
+                id: 'log',
+                label: t('cmdOptLog'),
+                detail: t('cmdOptLogDetail'),
+              },
+              {
+                id: 'direct',
+                label: t('cmdOptDirect'),
+                detail: `${cfg.mode === 'direct' ? t('cmdOptCurrentPrefix') : ''}${t('cmdOptDirectDetail')}`,
+              },
+              {
+                id: 'system',
+                label: t('cmdOptSystem'),
+                detail: `${cfg.mode === 'system' ? t('cmdOptCurrentPrefix') : ''}${t('cmdOptSystemDetail')}`,
+              },
+              {
+                id: 'manual',
+                label: t('cmdOptManual'),
+                detail: `${cfg.mode === 'manual' ? t('cmdOptCurrentPrefix') : ''}${manualDetail}`,
+              },
+              {
+                id: cfg.fallbackDirect ? 'fallback off' : 'fallback on',
+                label: cfg.fallbackDirect ? t('cmdOptFallbackOff') : t('cmdOptFallbackOn'),
+                detail: cfg.fallbackDirect ? t('cmdOptFallbackOffDetail') : t('cmdOptFallbackOnDetail'),
+              },
+            ]
+          },
+          onSelect: async (option, session) => {
+            const id = String(option?.id || '')
+            const sid = session?.sessionId || ''
+            if (id === 'status' || id === 'test' || id === 'log') {
+              await executeClientProxyCommand(id, sid)
+              return
+            }
+            const selectSeq = ++toastSeq
+            try {
+              const snap = scope.getSnapshot()
+              if (snap.status === 'ready' && snap.writable === false) {
+                if (!pluginDisposed && toastSeq === selectSeq) {
+                  showSwitchHud(t('cmdToastErr'), t('readOnly'), 'error')
                 }
-                if (id === 'test') {
-                  const cfg = fromSnapshot(scope.getSnapshot())
-                  mountToastShell({ title: t('cmdToastTesting'), loading: true })
-                  const url = new URL(TEST_PATH, document.baseURI)
-                  const res = await fetch(url, {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    cache: 'no-store',
-                    headers: { 'content-type': 'application/json' },
-                    body: JSON.stringify({
-                      includeExit: cfg.detectExitIp !== false,
-                      useDefaultProvider: true,
-                      ...(session?.sessionId ? { sessionId: session.sessionId } : {}),
-                    }),
-                    signal: AbortSignal.timeout(15000),
-                  })
-                  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-                  const data = await res.json()
-                  void routeStore.refresh(false, true)
-                  showTestHud(data)
-                  return
-                }
-                if (id === 'log') {
-                  const url = new URL(DIAGNOSE_PATH, document.baseURI)
-                  const res = await fetch(url, {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    cache: 'no-store',
-                    headers: { 'content-type': 'application/json' },
-                    body: JSON.stringify({ action: 'logs', limit: 15 }),
-                    signal: AbortSignal.timeout(8000),
-                  })
-                  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-                  const data = await res.json()
-                  const entries = Array.isArray(data?.entries) ? data.entries : []
-                  showLogHud(entries)
-                  return
-                }
-                if (MODES.includes(id)) {
-                  const cfg = fromSnapshot(scope.getSnapshot())
-                  if (id === 'manual' && !proxyValid(cfg.proxy)) {
+                return
+              }
+              if (MODES.includes(id)) {
+                const cfg = fromSnapshot(snap)
+                if (id === 'manual' && !proxyValid(cfg.proxy)) {
+                  if (!pluginDisposed && toastSeq === selectSeq) {
                     showSwitchHud(t('cmdOptManual'), t('cmdOptManualNeedUrl'), 'error')
-                    return
                   }
-                  await scope.set('mode', id)
-                  await routeStore.refresh(id === 'system', true)
-                  const st = routeStore.getSnapshot()?.status
-                  const modeLabel = t(id) || id
-                  const title = t('cmdToastModeSwitched').replace('{mode}', modeLabel)
-                  let routeSub = t('direct')
-                  if (st?.fallbackActive) routeSub = `${t('cmdToastStatusFallback')} · ${displayEndpoint(st.configuredEndpoint)}`
-                  else if (st?.route && st.route !== 'direct') routeSub = `${String(st.route).toUpperCase()} → ${displayEndpoint(st.httpEndpoint || st.httpsEndpoint)}`
-                  showSwitchHud(title, routeSub, st?.fallbackActive ? 'warn' : 'active')
                   return
                 }
-                if (id === 'fallback on' || id === 'fallback off') {
-                  const enable = id === 'fallback on'
-                  await scope.set('fallbackDirect', enable)
-                  void routeStore.refresh(false, true)
-                  showSwitchHud(enable ? t('cmdToastFallbackOn') : t('cmdToastFallbackOff'), '', 'active')
+                const accepted = await scope.set('mode', id)
+                if (pluginDisposed || toastSeq !== selectSeq) return
+                if (!accepted) {
+                  showSwitchHud(t('cmdToastErr'), t('saveFailed'), 'error')
+                  return
                 }
-              } catch (err) {
+                const st = await routeStore.refresh(true, true)
+                if (pluginDisposed || toastSeq !== selectSeq) return
+                const modeLabel = t(id) || id
+                const title = t('cmdToastModeSwitched').replace('{mode}', modeLabel)
+                let routeSub = t('direct')
+                if (st?.fallbackActive) routeSub = `${t('cmdToastStatusFallback')} · ${displayEndpoint(st.configuredEndpoint)}`
+                else if (st?.route && st.route !== 'direct') routeSub = `${String(st.route).toUpperCase()} → ${displayEndpoint(st.httpEndpoint || st.httpsEndpoint)}`
+                showSwitchHud(title, routeSub, st?.fallbackActive ? 'warn' : 'active')
+                return
+              }
+              if (id === 'fallback on' || id === 'fallback off') {
+                const enable = id === 'fallback on'
+                const accepted = await scope.set('fallbackDirect', enable)
+                if (pluginDisposed || toastSeq !== selectSeq) return
+                if (!accepted) {
+                  showSwitchHud(t('cmdToastErr'), t('saveFailed'), 'error')
+                  return
+                }
+                void routeStore.refresh(true, true)
+                showSwitchHud(enable ? t('cmdToastFallbackOn') : t('cmdToastFallbackOff'), '', 'active')
+              }
+            } catch (err) {
+              if (!pluginDisposed && toastSeq === selectSeq) {
                 showSwitchHud(t('cmdToastErr'), err?.message || t('saveFailed'), 'error')
               }
-            },
+            }
           },
-        }), 'dsh-proxy: /proxy quick picker')
+        }
+
+        if (typeof commandUi?.register === 'function') {
+          cmdUiCtx.effect(() => commandUi.register({
+            name: 'proxy',
+            label: () => t('cmdLabel'),
+            description: () => t('cmdDescription'),
+            icon: GlobeIcon,
+            available: () => true,
+            ui: popupUi,
+          }), 'dsh-proxy: /proxy client command')
+        } else if (typeof commandUi?.decorate === 'function') {
+          cmdUiCtx.effect(() => commandUi.decorate({
+            name: 'proxy',
+            available: () => true,
+            ui: popupUi,
+          }), 'dsh-proxy: /proxy quick picker')
+        }
+      })
+
+      // Handle typed/pasted `/proxy <args>` (and `/proxy ` + Space) purely on the client.
+      // Because `commandUi.register('proxy')` passes non-bare `/proxy ...` and `/proxy `
+      // through to subsequent `/` inputTrigger sources, this captures every parameterized
+      // invocation without touching `remote.commands.execute` or writing session history.
+      ctx.inject(['inputTriggers'], (trigCtx) => {
+        const inputTriggers = trigCtx.inputTriggers
+        if (typeof inputTriggers?.registerSource !== 'function') return
+        const makeProxyClaim = (session) => ({
+          name: 'proxy',
+          token: '/proxy ',
+          hint: t('cmdArgHint'),
+          submit: async (args) => {
+            await executeClientProxyCommand(args, session?.sessionId || '')
+            return { kind: 'success' }
+          },
+        })
+        trigCtx.effect(() => inputTriggers.registerSource({
+          trigger: '/',
+          name: 'dsh-proxy-args',
+          candidates: () => EMPTY_LIST,
+          onPick: () => undefined,
+          matchSpace: (session, token) => (
+            token.toLowerCase() === '/proxy' ? { claim: makeProxyClaim(session) } : undefined
+          ),
+          matchClaim: (session, token) => {
+            const norm = String(token ?? '').trimEnd().toLowerCase()
+            return norm === '/proxy' ? makeProxyClaim(session) : undefined
+          },
+          matchEnter: (session, line) => {
+            const trimmed = String(line ?? '').trim()
+            if (/^\/proxy\s+/i.test(trimmed)) {
+              return { claim: makeProxyClaim(session) }
+            }
+            return undefined
+          },
+        }), 'dsh-proxy: /proxy args trigger')
       })
     }
 

@@ -7,6 +7,7 @@
  * lib/proxy-core.js.
  */
 
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import z from '@deepseek-ai/schemastery'
@@ -18,7 +19,7 @@ import {
   createAgentProxyController,
   formatRuntimeProxyContext,
 } from './lib/agent-surface.js'
-import { DEFAULT_TEST_URL, PROVIDER_MODES, PROXY_MODES, ROUTING_POLICIES, createEngine, normalizeProbeUrl, readSection } from './lib/proxy-core.js'
+import { DEFAULT_TEST_URL, PROVIDER_MODES, PROXY_MODES, ROUTING_POLICIES, createEngine, isLocalOrLanProbeHost, normalizeProbeUrl, readSection, redactProxyUrl } from './lib/proxy-core.js'
 
 export { createAgentProxyController, formatRuntimeProxyContext, readSection }
 
@@ -80,6 +81,8 @@ export const STATUS_PATH = '/api/dsh-proxy/status'
 export const TEST_PATH = '/api/dsh-proxy/test'
 /** Zero-probe URL route-hit diagnosis & outbound request log endpoint served to the Web client. */
 export const DIAGNOSE_PATH = '/api/dsh-proxy/diagnose'
+/** Client-side `/proxy <args>` execution endpoint so Web/Desktop commands never pollute session history. */
+export const COMMAND_PATH = '/api/dsh-proxy/command'
 
 /** Per-provider proxy override schema. */
 export const ProviderConfig = z.object({
@@ -130,8 +133,21 @@ export const Config = z.object({
   providers: z.dict(ProviderConfig).default({}).volatile(),
 })
 
-/** Collect live and configurable model providers from `ctx.llm` for the settings UI. */
-function collectAvailableProviders(llm) {
+/** Mask userinfo in an http(s) probe URL while preserving path/query. */
+function redactProbeUrl(raw) {
+  if (typeof raw !== 'string' || !raw.includes('@')) return raw
+  try {
+    const parsed = new URL(raw)
+    if (!parsed.username && !parsed.password) return raw
+    const rest = `${parsed.pathname}${parsed.search}${parsed.hash}`
+    return `${parsed.protocol}//***@${parsed.host}${rest === '/' && !raw.endsWith('/') ? '' : rest}`
+  } catch {
+    return redactProxyUrl(raw)
+  }
+}
+
+/** Collect live and configurable model providers from `ctx.llm` (accepts optional pre-fetched configurable list). */
+function collectAvailableProviders(llm, preConfigurable = null) {
   if (!llm) return []
   const byId = new Map()
   try {
@@ -148,7 +164,7 @@ function collectAvailableProviders(llm) {
     // Ignore if listProviders is unavailable on an older or custom Host.
   }
   try {
-    const configurable = llm.listConfigurableProviders?.() ?? []
+    const configurable = preConfigurable ?? llm.listConfigurableProviders?.() ?? []
     for (const entry of configurable) {
       const id = entry?.provider
       if (!id || byId.has(id)) continue
@@ -198,10 +214,10 @@ const WELL_KNOWN_PROVIDER_ORIGINS = {
 }
 
 /** Build once-per-snapshot lookup maps so resolving N providers never calls `settings.describe()` N times. */
-function buildProbeLookup(llm, settings) {
+function buildProbeLookup(llm, settings, preConfigurable = null) {
   const configurableById = new Map()
   try {
-    for (const entry of llm?.listConfigurableProviders?.() ?? []) {
+    for (const entry of preConfigurable ?? llm?.listConfigurableProviders?.() ?? []) {
       if (entry?.provider) configurableById.set(entry.provider, entry)
     }
   } catch {
@@ -286,7 +302,7 @@ function resolveProviderProbeTarget(llm, settings, providerId, customTestUrl = '
 }
 
 /** Collect resolved probe targets for all discovered and user-configured providers in a single settings pass. */
-function collectProbeTargets(llm, settings, availableProviders, configuredProviders, sec = null) {
+function collectProbeTargets(llm, settings, availableProviders, configuredProviders, sec = null, preConfigurable = null) {
   const ids = new Set()
   for (const entry of availableProviders ?? []) {
     if (entry?.id) ids.add(entry.id)
@@ -294,8 +310,9 @@ function collectProbeTargets(llm, settings, availableProviders, configuredProvid
   for (const id of Object.keys(configuredProviders ?? {})) {
     if (id) ids.add(id)
   }
-  const lookup = buildProbeLookup(llm, settings)
+  const lookup = buildProbeLookup(llm, settings, preConfigurable)
   const targets = {}
+  const safeTargets = {}
   for (const id of ids) {
     const customTestUrl = configuredProviders?.[id]?.testUrl ?? ''
     const autoTarget = resolveProviderProbeTarget(llm, settings, id, '', lookup, sec)
@@ -307,8 +324,58 @@ function collectProbeTargets(llm, settings, availableProviders, configuredProvid
       autoUrl: autoTarget.url,
       autoSource: autoTarget.source,
     }
+    safeTargets[id] = {
+      ...activeTarget,
+      url: redactProbeUrl(activeTarget.url),
+      autoUrl: redactProbeUrl(autoTarget.url),
+      autoSource: autoTarget.source,
+    }
   }
-  return targets
+  return { targets, safeTargets, lookup }
+}
+
+const MAX_JSON_BODY_BYTES = 64 * 1024
+
+/** Read and validate a plain-object JSON request body with size cap. */
+async function readJsonBody(request) {
+  let text = ''
+  try {
+    text = await request.text()
+  } catch {
+    return { ok: false, status: 400, error: 'Failed to read request body' }
+  }
+  if (Buffer.byteLength(text, 'utf8') > MAX_JSON_BODY_BYTES) {
+    return { ok: false, status: 413, error: 'Request body too large' }
+  }
+  if (!text.trim()) return { ok: true, body: {} }
+  try {
+    const parsed = JSON.parse(text)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false, status: 400, error: 'Request body must be a JSON object' }
+    }
+    return { ok: true, body: parsed }
+  } catch {
+    return { ok: false, status: 400, error: 'Malformed JSON request body' }
+  }
+}
+
+/** RFC 9110 weak/list `If-None-Match` matcher against a pure-ASCII weak ETag. */
+function etagMatches(ifNoneMatch, etag) {
+  if (!ifNoneMatch || !etag) return false
+  const trimmed = String(ifNoneMatch).trim()
+  if (trimmed === '*') return true
+  const stripWeak = (tag) => tag.trim().replace(/^W\//i, '')
+  const target = stripWeak(etag)
+  for (const part of trimmed.split(',')) {
+    if (stripWeak(part) === target) return true
+  }
+  return false
+}
+
+/** Hash an arbitrary Unicode signature payload into a pure-ASCII fixed-length weak ETag. */
+function hashWeakEtag(payload) {
+  const digest = createHash('sha256').update(payload).digest('hex').slice(0, 24)
+  return `W/"${digest}"`
 }
 
 /** Attach compact exit-IP metadata (or explicit exit failure) to a connectivity probe result. */
@@ -359,35 +426,98 @@ export function apply(ctx, config) {
   let settingsService = null
   let toolsService = null
   let systemPromptService = null
+  let commandsService = null
+  let hostCommandDisposer = null
+  let hostCommandRegistered = false
+  let webSurfaceActive = Boolean(ctx.get?.('connection') || ctx.get?.('webStartup'))
+  let disposed = false
+  let toolsRegistered = false
+  let promptsRegistered = false
   let activeToolDisposers = []
   let activePromptDisposers = []
   let providerMetaCache = null
   let providerMetaCachedAt = 0
   let providerMetaVersion = 0
-  const PROVIDER_META_TTL_MS = 10_000
+  // Event-invalidated on settings/volatile/service changes; 60s fallback TTL avoids hot settings.describe() scans.
+  const PROVIDER_META_TTL_MS = 60_000
   const invalidateProviderMeta = () => {
     providerMetaCache = null
     providerMetaCachedAt = 0
   }
 
+  const getProviderMeta = (force = false) => {
+    const now = Date.now()
+    if (!force && providerMetaCache && now - providerMetaCachedAt < PROVIDER_META_TTL_MS) {
+      return providerMetaCache
+    }
+    let preConfigurable = null
+    try {
+      preConfigurable = llmService?.listConfigurableProviders?.() ?? []
+    } catch {
+      preConfigurable = []
+    }
+    const availableProviders = collectAvailableProviders(llmService, preConfigurable)
+    const curSec = section()
+    const { targets, safeTargets, lookup } = collectProbeTargets(
+      llmService,
+      settingsService,
+      availableProviders,
+      curSec.providers,
+      curSec,
+      preConfigurable,
+    )
+    const nextMetaJson = JSON.stringify([availableProviders, safeTargets])
+    if (!providerMetaCache || providerMetaCache.sig !== nextMetaJson) {
+      providerMetaVersion += 1
+    }
+    providerMetaCache = {
+      availableProviders,
+      probeTargets: targets,
+      safeProbeTargets: safeTargets,
+      lookup,
+      sig: nextMetaJson,
+    }
+    providerMetaCachedAt = now
+    return providerMetaCache
+  }
+
+  let cachedContextKey = ''
+  let cachedContextText = ''
+  const getMemoizedRuntimeProxyContext = () => {
+    const st = engine.getStatus()
+    if (!st || !st.ok) return ''
+    const key = `${st.generation ?? 0}|${st.proxyReachable}|${st.proxyReachableError ?? ''}|${st.proxyDegraded?.at ?? ''}|${st.proxyDegraded?.code ?? ''}`
+    if (key === cachedContextKey) return cachedContextText
+    cachedContextKey = key
+    cachedContextText = formatRuntimeProxyContext(st)
+    return cachedContextText
+  }
+
   const persistPatch = async (patch) => {
     if (!patch || typeof patch !== 'object') return
+    const mergedPatch = memoryPatch ? { ...memoryPatch, ...patch } : patch
     if (settingsService && typeof settingsService.mutate === 'function') {
-      const ops = Object.entries(patch).map(([key, value]) => ({
+      const ops = Object.entries(mergedPatch).map(([key, value]) => ({
         op: 'set',
         path: [key],
         value,
       }))
-      await settingsService.mutate(name, ops)
+      const res = await settingsService.mutate(name, ops)
+      if (res === false || (res && typeof res === 'object' && res.ok === false)) {
+        throw new Error(res?.error || 'Settings store rejected proxy config write (read-only or conflict)')
+      }
       memoryPatch = null
       return
     }
     if (settingsService && typeof settingsService.update === 'function') {
-      await settingsService.update(name, patch)
+      const res = await settingsService.update(name, mergedPatch)
+      if (res === false || (res && typeof res === 'object' && res.ok === false)) {
+        throw new Error(res?.error || 'Settings store rejected proxy config update')
+      }
       memoryPatch = null
       return
     }
-    memoryPatch = { ...(memoryPatch ?? {}), ...patch }
+    memoryPatch = mergedPatch
     invalidateProviderMeta()
     engine.apply(section())
   }
@@ -418,13 +548,19 @@ export function apply(ctx, config) {
     engine,
     getSection: section,
     persistPatch,
-    resolveProbeTarget: (providerId, customTestUrl) =>
-      resolveProviderProbeTarget(llmService, settingsService, providerId, customTestUrl),
-    collectProviders: () => collectAvailableProviders(llmService),
+    resolveProbeTarget: (providerId, customTestUrl) => {
+      const meta = getProviderMeta(false)
+      if (!customTestUrl && providerId && meta.probeTargets?.[providerId]) {
+        return meta.probeTargets[providerId]
+      }
+      return resolveProviderProbeTarget(llmService, settingsService, providerId, customTestUrl, meta.lookup, section())
+    },
+    collectProviders: () => getProviderMeta(false).availableProviders,
     getDefaultProvider: (sessionId) => resolveDefaultProvider(sessionId),
   })
 
   const disposeToolRegistrations = () => {
+    toolsRegistered = false
     const list = activeToolDisposers
     activeToolDisposers = []
     for (const dispose of list) {
@@ -433,6 +569,7 @@ export function apply(ctx, config) {
   }
 
   const disposePromptRegistrations = () => {
+    promptsRegistered = false
     const list = activePromptDisposers
     activePromptDisposers = []
     for (const dispose of list) {
@@ -441,13 +578,15 @@ export function apply(ctx, config) {
   }
 
   const syncAgentCapabilities = () => {
+    if (disposed) return
     const enabled = section().agentTools !== false
     if (!enabled) {
       disposeToolRegistrations()
       disposePromptRegistrations()
       return
     }
-    if (toolsService && activeToolDisposers.length === 0 && typeof toolsService.register === 'function') {
+    if (toolsService && !toolsRegistered && typeof toolsService.register === 'function') {
+      toolsRegistered = true
       for (const tool of agentController.tools) {
         try {
           const dispose = toolsService.register(tool)
@@ -457,7 +596,8 @@ export function apply(ctx, config) {
         }
       }
     }
-    if (systemPromptService && activePromptDisposers.length === 0) {
+    if (systemPromptService && !promptsRegistered) {
+      const added = []
       try {
         if (typeof systemPromptService.section === 'function') {
           const disposeSec = systemPromptService.section({
@@ -467,19 +607,53 @@ export function apply(ctx, config) {
             text: PROXY_TOOLS_GUIDANCE,
             retirement: PROXY_TOOLS_RETIREMENT,
           })
-          if (typeof disposeSec === 'function') activePromptDisposers.push(disposeSec)
+          if (typeof disposeSec === 'function') added.push(disposeSec)
         }
         if (typeof systemPromptService.context === 'function') {
           const disposeCtx = systemPromptService.context({
             name: 'dsh-proxy:route',
             order: PROXY_RUNTIME_CONTEXT_ORDER,
             interpolate: false,
-            text: () => formatRuntimeProxyContext(engine.getStatus()),
+            text: getMemoizedRuntimeProxyContext,
           })
-          if (typeof disposeCtx === 'function') activePromptDisposers.push(disposeCtx)
+          if (typeof disposeCtx === 'function') added.push(disposeCtx)
         }
+        activePromptDisposers.push(...added)
+        promptsRegistered = true
       } catch (err) {
+        for (const dispose of added) {
+          try { dispose?.() } catch {}
+        }
         ctx?.logger?.warn?.(`dsh-proxy: failed to register systemPrompt awareness — ${err?.message ?? String(err)}`)
+      }
+    }
+  }
+
+  const disposeHostCommand = () => {
+    hostCommandRegistered = false
+    const dispose = hostCommandDisposer
+    hostCommandDisposer = null
+    if (typeof dispose === 'function') {
+      try { dispose() } catch {}
+    }
+  }
+
+  // Register Host `/proxy` command ONLY in headless/CLI/TUI runtimes where no Web
+  // surface (`connection` / `webStartup`) is present. On Desktop/Web, `client.js`
+  // owns `/proxy` via `commandUi.register` + `inputTriggers` + `POST /api/dsh-proxy/command`
+  // (like built-in `/model`), preventing `command/run` / `command/done` session-log pollution.
+  const syncHostCommandRegistration = () => {
+    if (disposed || webSurfaceActive) {
+      disposeHostCommand()
+      return
+    }
+    if (commandsService && !hostCommandRegistered && typeof commandsService.register === 'function') {
+      try {
+        const dispose = commandsService.register(agentController.command)
+        hostCommandRegistered = true
+        if (typeof dispose === 'function') hostCommandDisposer = dispose
+      } catch (err) {
+        ctx?.logger?.warn?.(`dsh-proxy: failed to register /proxy host command — ${err?.message ?? String(err)}`)
       }
     }
   }
@@ -493,8 +667,10 @@ export function apply(ctx, config) {
   })
   ctx.on('settings/document-updated', () => invalidateProviderMeta())
   ctx.effect(() => () => {
+    disposed = true
     disposeToolRegistrations()
     disposePromptRegistrations()
+    disposeHostCommand()
     engine.restore()
   }, 'dsh-proxy: dispatcher lifetime')
 
@@ -520,21 +696,26 @@ export function apply(ctx, config) {
     }, 'dsh-proxy: systemPrompt awareness')
   })
 
-  // Register human `/proxy` slash command in Chat & CLI.
+  // Register human `/proxy` slash command on Host only for CLI/TUI (non-Web) runtimes.
   ctx.inject(['commands'], (cmdCtx) => {
-    if (typeof cmdCtx.commands?.register !== 'function') return
-    cmdCtx.effect(
-      () => cmdCtx.commands.register(agentController.command),
-      'dsh-proxy: /proxy command',
-    )
+    const svc = cmdCtx.commands
+    if (typeof svc?.register !== 'function') return
+    commandsService = svc
+    syncHostCommandRegistration()
+    cmdCtx.effect(() => () => {
+      disposeHostCommand()
+      if (commandsService === svc) commandsService = null
+    }, 'dsh-proxy: /proxy command')
   })
 
   // The general settings group owns this section's UI, so no automatic page.
   ctx.inject(['settings'], (settingsCtx) => {
     const settings = settingsCtx.settings
     settingsService = settings
+    invalidateProviderMeta()
     settingsCtx.effect(() => () => {
       if (settingsService === settings) settingsService = null
+      invalidateProviderMeta()
     }, 'dsh-proxy: settings service ref')
     settingsCtx.effect(
       () => settings.configure({ auto: false }, settingsCtx.fiber),
@@ -546,108 +727,165 @@ export function apply(ctx, config) {
   ctx.inject(['llm'], (llmCtx) => {
     const llm = llmCtx.llm
     llmService = llm
+    invalidateProviderMeta()
     llmCtx.effect(() => () => {
       if (llmService === llm) llmService = null
+      invalidateProviderMeta()
     }, 'dsh-proxy: llm service ref')
 
     llmCtx.on('llm/stream', (options, next) => engine.wrapProviderStream(options?.provider, next))
 
     if (typeof llm?.discoverModels === 'function') {
+      const hadOwnDiscover = Object.hasOwn(llm, 'discoverModels')
       const originalDiscover = llm.discoverModels
-      const wrappedDiscover = function discoverModels(settingsNs, request, signal) {
+      let discoverHookActive = true
+      const wrappedDiscover = function discoverModels(...args) {
+        if (!discoverHookActive) return originalDiscover.apply(this, args)
+        const request = args[1]
         return engine.runForProvider(
           request?.provider,
-          () => originalDiscover.call(this, settingsNs, request, signal),
+          () => originalDiscover.apply(this, args),
         )
       }
       llm.discoverModels = wrappedDiscover
       llmCtx.effect(() => () => {
-        if (llm.discoverModels === wrappedDiscover) llm.discoverModels = originalDiscover
+        discoverHookActive = false
+        if (llm.discoverModels === wrappedDiscover) {
+          if (hadOwnDiscover) llm.discoverModels = originalDiscover
+          else delete llm.discoverModels
+        }
       }, 'dsh-proxy: discoverModels hook')
     }
   })
 
   // Read-only route snapshot (plus discovered providers) and active probe route.
   ctx.inject(['connection'], (connectionCtx) => {
+    webSurfaceActive = true
+    syncHostCommandRegistration()
+    connectionCtx.effect(() => () => {
+      webSurfaceActive = Boolean(ctx.get?.('webStartup'))
+      syncHostCommandRegistration()
+    }, 'dsh-proxy: web surface command handoff')
+
+    let cachedStatusEtag = ''
+    let cachedStatusBody = ''
+
     const disposeStatus = connectionCtx.connection?.fetch?.register?.({
       path: STATUS_PATH,
       methods: ['GET'],
       requestBody: 'buffered',
       fetch: async (request) => {
-        let forceRefresh = false
-        let includeLogs = false
         try {
-          const url = new URL(request.url, 'http://localhost')
-          forceRefresh = url.searchParams.get('refresh') === '1'
-          includeLogs = url.searchParams.get('logs') === '1'
-        } catch {
-          // Ignore malformed request URLs.
-        }
-        try {
-          await engine.refreshSystemProxyAsync(forceRefresh ? 0 : 5_000)
-        } catch {
-          // Keep last known snapshot on transient OS proxy read failure.
-        }
-        const now = Date.now()
-        if (forceRefresh || !providerMetaCache || now - providerMetaCachedAt >= PROVIDER_META_TTL_MS) {
-          const availableProviders = collectAvailableProviders(llmService)
-          const currentProviders = section().providers
-          const probeTargets = collectProbeTargets(llmService, settingsService, availableProviders, currentProviders)
-          const nextMetaJson = JSON.stringify([availableProviders, probeTargets])
-          if (!providerMetaCache || providerMetaCache.sig !== nextMetaJson) {
-            providerMetaVersion += 1
+          let forceRefresh = false
+          let includeLogs = false
+          try {
+            const url = new URL(request.url, 'http://localhost')
+            forceRefresh = url.searchParams.get('refresh') === '1'
+            includeLogs = url.searchParams.get('logs') === '1'
+          } catch {
+            // Ignore malformed request URLs.
           }
-          providerMetaCache = { availableProviders, probeTargets, sig: nextMetaJson }
-          providerMetaCachedAt = now
-        }
-        const [diskVersion, detectedSystemProxy, health] = await Promise.all([
-          readDiskVersionAsync(forceRefresh),
-          engine.peekSystemProxyAsync(forceRefresh).catch(() => null),
-          engine.checkRoutesHealth(forceRefresh).catch(() => ({
-            proxyReachable: null,
-            proxyReachableError: null,
-            providers: {},
-          })),
-        ])
-        const baseStatus = engine.getStatus() ?? { ok: false, code: 'uninitialized', providers: {} }
-        const provHealthSig = Object.entries(health.providers ?? {})
-          .map(([id, ph]) => `${id}:${ph?.reachable ? 1 : 0}:${ph?.error ?? ''}:${baseStatus.providers?.[id]?.fallbackActive ? 1 : 0}`)
-          .sort()
-          .join(',')
-        const logSig = includeLogs
-          ? `L${baseStatus.requestLogSeq ?? 0}`
-          : `C${baseStatus.requestLogCount ?? 0}`
-        const etag = `W/"${baseStatus.generation ?? 0}:${baseStatus.fallbackActive ? 1 : 0}:${baseStatus.harnessSync?.state ?? ''}:${health.proxyReachable === null ? 'n' : health.proxyReachable ? '1' : '0'}:${health.proxyReachableError ?? ''}:${baseStatus.proxyDegraded?.at ?? ''}:${detectedSystemProxy?.endpoint ?? ''}:${diskVersion ?? BOOT_VERSION ?? ''}:${providerMetaVersion}:${provHealthSig}:${logSig}"`
-        const ifNoneMatch = request?.headers?.get?.('if-none-match')
-        if (!forceRefresh && ifNoneMatch && ifNoneMatch === etag) {
-          return new Response(null, {
-            status: 304,
-            headers: { etag, 'cache-control': 'no-store' },
-          })
-        }
-        const mergedProviders = {}
-        for (const [id, entry] of Object.entries(baseStatus.providers ?? {})) {
-          const ph = health.providers?.[id]
-          mergedProviders[id] = ph
-            ? { ...entry, reachable: ph.reachable, reachableError: ph.error ?? null }
-            : entry
-        }
-        return Response.json(
-          {
+          try {
+            await engine.refreshSystemProxyAsync(forceRefresh ? 0 : 5_000)
+          } catch {
+            // Keep last known snapshot on transient OS proxy read failure.
+          }
+          const meta = getProviderMeta(forceRefresh)
+          const [diskVersion, detectedSystemProxy, health] = await Promise.all([
+            readDiskVersionAsync(forceRefresh),
+            engine.peekSystemProxyAsync(forceRefresh).catch(() => null),
+            // On steady 3s UI polls, allow 4.5s health cache TTL so background liveness
+            // watcher serves cached results without spawning extra TCP sockets per poll.
+            engine.checkRoutesHealth(forceRefresh, forceRefresh ? 0 : 4_500).catch(() => ({
+              proxyReachable: null,
+              proxyReachableError: null,
+              providers: {},
+            })),
+          ])
+          const baseStatus = engine.getStatus() ?? { ok: false, code: 'uninitialized', providers: {} }
+          const effectiveProxyReachable = health.proxyReachable ?? baseStatus.proxyReachable ?? null
+          const effectiveProxyReachableError = health.proxyReachable !== null
+            ? (health.proxyReachableError ?? null)
+            : (baseStatus.proxyReachableError ?? null)
+          const provHealthSig = Object.entries(health.providers ?? {})
+            .map(([id, ph]) => `${id}:${ph?.reachable ? 1 : 0}:${ph?.error ?? ''}:${baseStatus.providers?.[id]?.fallbackActive ? 1 : 0}`)
+            .sort()
+            .join(',')
+          const logSig = includeLogs
+            ? `L${baseStatus.requestLogSeq ?? 0}`
+            : `S${baseStatus.requestLogSeq ?? 0}`
+          const etagPayload = [
+            baseStatus.generation ?? 0,
+            baseStatus.fallbackActive ? 1 : 0,
+            baseStatus.harnessSync?.state ?? '',
+            baseStatus.harnessSync?.via ?? '',
+            baseStatus.harnessSync?.verified ? 1 : 0,
+            effectiveProxyReachable === null ? 'n' : effectiveProxyReachable ? '1' : '0',
+            effectiveProxyReachableError ?? '',
+            baseStatus.proxyDegraded?.at ?? '',
+            baseStatus.proxyDegraded?.code ?? '',
+            detectedSystemProxy?.endpoint ?? '',
+            detectedSystemProxy?.source ?? '',
+            diskVersion ?? BOOT_VERSION ?? '',
+            providerMetaVersion,
+            provHealthSig,
+            logSig,
+          ].join('\0')
+          const etag = hashWeakEtag(etagPayload)
+          const ifNoneMatch = request?.headers?.get?.('if-none-match')
+          if (!forceRefresh && ifNoneMatch && etagMatches(ifNoneMatch, etag)) {
+            return new Response(null, {
+              status: 304,
+              headers: { etag, 'cache-control': 'no-store' },
+            })
+          }
+          if (etag === cachedStatusEtag && cachedStatusBody) {
+            return new Response(cachedStatusBody, {
+              status: 200,
+              headers: {
+                'content-type': 'application/json; charset=utf-8',
+                etag,
+                'cache-control': 'no-store',
+              },
+            })
+          }
+          const mergedProviders = {}
+          for (const [id, entry] of Object.entries(baseStatus.providers ?? {})) {
+            const ph = health.providers?.[id]
+            mergedProviders[id] = ph
+              ? { ...entry, reachable: ph.reachable, reachableError: ph.error ?? null }
+              : entry
+          }
+          const bodyJson = JSON.stringify({
             ...baseStatus,
             providers: mergedProviders,
-            proxyReachable: health.proxyReachable,
-            proxyReachableError: health.proxyReachableError ?? null,
-            availableProviders: providerMetaCache.availableProviders,
-            probeTargets: providerMetaCache.probeTargets,
+            proxyReachable: effectiveProxyReachable,
+            proxyReachableError: effectiveProxyReachableError,
+            availableProviders: meta.availableProviders,
+            probeTargets: meta.safeProbeTargets,
             detectedSystemProxy,
-            ...(includeLogs ? { recentRequests: engine.getRequestLog(60) } : {}),
+            ...(includeLogs ? { recentRequests: engine.getRequestLog(80) } : {}),
             version: BOOT_VERSION,
             diskVersion: diskVersion ?? BOOT_VERSION,
             restartRequired: Boolean(BOOT_VERSION && diskVersion && diskVersion !== BOOT_VERSION),
-          },
-          { headers: { etag, 'cache-control': 'no-store' } },
-        )
+          })
+          cachedStatusEtag = etag
+          cachedStatusBody = bodyJson
+          return new Response(bodyJson, {
+            status: 200,
+            headers: {
+              'content-type': 'application/json; charset=utf-8',
+              etag,
+              'cache-control': 'no-store',
+            },
+          })
+        } catch (err) {
+          ctx?.logger?.warn?.(`dsh-proxy: status route error — ${err?.message ?? String(err)}`)
+          return Response.json(
+            { ok: false, code: 'status-error', error: err?.message ?? 'Status error' },
+            { status: 500, headers: { 'cache-control': 'no-store' } },
+          )
+        }
       },
     })
     if (disposeStatus) {
@@ -662,13 +900,14 @@ export function apply(ctx, config) {
       methods: ['POST'],
       requestBody: 'buffered',
       fetch: async (request) => {
-        let body = {}
-        try {
-          const text = await request.text()
-          if (text.trim()) body = JSON.parse(text)
-        } catch {
-          body = {}
+        const parsedReq = await readJsonBody(request)
+        if (!parsedReq.ok) {
+          return Response.json(
+            { ok: false, code: 'invalid-json', error: parsedReq.error },
+            { status: parsedReq.status, headers: { 'cache-control': 'no-store' } },
+          )
         }
+        const body = parsedReq.body
         const requestedProvider = typeof body?.provider === 'string' ? body.provider.trim() : ''
         const sessionId = typeof body?.sessionId === 'string' ? body.sessionId.trim() : ''
         const useDefaultProvider = Boolean(body?.useDefaultProvider)
@@ -678,29 +917,46 @@ export function apply(ctx, config) {
             ? resolveDefaultProvider(sessionId)
             : '')
 
+        const currentSection = section()
+        const isLocalDiagTarget = (diag) => Boolean(
+          diag?.ok && (
+            diag.decision === 'bypass-loopback'
+            || diag.decision === 'bypass-lan'
+            || (diag.effectiveRoute === 'direct' && isLocalOrLanProbeHost(diag.hostname, diag.port, currentSection.loopbackRules, currentSection.lanRules))
+          ),
+        )
+
         if (mode === 'exit-ip') {
           const reqVia = body?.via === 'direct' || body?.via === 'proxy' ? body.via : ''
           let resolvedVia = reqVia || 'auto'
           if (!reqVia) {
             const rawUrl = typeof body?.url === 'string' ? body.url.trim() : ''
-            let diagUrl = rawUrl
-            if (!diagUrl) {
-              if (provider) {
-                const savedTestUrl = section().providers?.[provider]?.testUrl ?? ''
-                diagUrl = providerMetaCache?.probeTargets?.[provider]?.url
-                  ?? resolveProviderProbeTarget(llmService, settingsService, provider, savedTestUrl).url
-              } else {
-                diagUrl = DEFAULT_TEST_URL
-              }
-            }
-            const diag = diagUrl ? engine.diagnoseUrl(diagUrl, provider || undefined) : null
-            if (diag?.ok) {
-              if (diag.decision === 'loopback' || diag.decision === 'lan') {
+            let diagUrl = ''
+            if (rawUrl) {
+              const normalized = parseProbeUrl(rawUrl, currentSection)
+              if (!normalized) {
                 return Response.json(
-                  { ok: false, skipped: true, code: 'local-target' },
-                  { headers: { 'cache-control': 'no-store' } },
+                  { ok: false, code: 'invalid-url', error: 'Invalid http(s) test URL' },
+                  { status: 400, headers: { 'cache-control': 'no-store' } },
                 )
               }
+              diagUrl = normalized
+            } else if (provider) {
+              const meta = getProviderMeta(false)
+              const savedTestUrl = currentSection.providers?.[provider]?.testUrl ?? ''
+              diagUrl = meta.probeTargets?.[provider]?.url
+                ?? resolveProviderProbeTarget(llmService, settingsService, provider, savedTestUrl, meta.lookup, currentSection).url
+            } else {
+              diagUrl = DEFAULT_TEST_URL
+            }
+            const diag = diagUrl ? engine.diagnoseUrl(diagUrl, provider || undefined) : null
+            if (isLocalDiagTarget(diag)) {
+              return Response.json(
+                { ok: false, skipped: true, code: 'local-target' },
+                { headers: { 'cache-control': 'no-store' } },
+              )
+            }
+            if (diag?.ok) {
               resolvedVia = diag.effectiveRoute === 'direct' ? 'direct' : 'proxy'
             }
           }
@@ -712,7 +968,6 @@ export function apply(ctx, config) {
           return Response.json(result, { headers: { 'cache-control': 'no-store' } })
         }
 
-        const currentSection = section()
         const rawRequestedUrl = typeof body?.url === 'string' ? body.url.trim() : ''
         const requestedUrl = rawRequestedUrl ? parseProbeUrl(rawRequestedUrl, currentSection) : null
         if (rawRequestedUrl && !requestedUrl) {
@@ -731,7 +986,7 @@ export function apply(ctx, config) {
           }
           const diagTarget = connOptions?.url || DEFAULT_TEST_URL
           const diag = engine.diagnoseUrl(diagTarget, exitProvider || undefined)
-          if (diag?.ok && (diag.decision === 'loopback' || diag.decision === 'lan')) {
+          if (isLocalDiagTarget(diag)) {
             return engine.testConnection(connOptions)
           }
           const expectedVia = diag?.ok ? (diag.effectiveRoute === 'direct' ? 'direct' : 'proxy') : 'auto'
@@ -741,7 +996,13 @@ export function apply(ctx, config) {
             via: expectedVia,
             signal: exitAbort.signal,
           }).catch(() => null)
-          const connResult = await engine.testConnection(connOptions)
+          let connResult
+          try {
+            connResult = await engine.testConnection(connOptions)
+          } catch (err) {
+            exitAbort.abort()
+            throw err
+          }
           if (!connResult.ok) {
             exitAbort.abort()
             return connResult
@@ -751,8 +1012,18 @@ export function apply(ctx, config) {
             const directExit = await engine.probeExitInfo({
               provider: exitProvider || undefined,
               via: 'direct',
+              force: true,
             }).catch(() => null)
             return attachExitInfo(connResult, directExit, true)
+          }
+          if (connResult.route !== 'direct' && expectedVia === 'direct') {
+            exitAbort.abort()
+            const proxyExit = await engine.probeExitInfo({
+              provider: exitProvider || undefined,
+              via: 'proxy',
+              force: true,
+            }).catch(() => null)
+            return attachExitInfo(connResult, proxyExit, true)
           }
           const exitResult = await exitPromise
           return attachExitInfo(connResult, exitResult, true)
@@ -764,19 +1035,9 @@ export function apply(ctx, config) {
           if (requestedUrl) {
             resolved = { url: requestedUrl, source: 'custom' }
           } else {
-            const now = Date.now()
-            if (!providerMetaCache || now - providerMetaCachedAt >= PROVIDER_META_TTL_MS) {
-              const availableProviders = collectAvailableProviders(llmService)
-              const probeTargets = collectProbeTargets(llmService, settingsService, availableProviders, currentSection.providers)
-              const nextMetaJson = JSON.stringify([availableProviders, probeTargets])
-              if (!providerMetaCache || providerMetaCache.sig !== nextMetaJson) {
-                providerMetaVersion += 1
-              }
-              providerMetaCache = { availableProviders, probeTargets, sig: nextMetaJson }
-              providerMetaCachedAt = now
-            }
-            resolved = providerMetaCache.probeTargets?.[provider]
-              ?? resolveProviderProbeTarget(llmService, settingsService, provider, savedTestUrl)
+            const meta = getProviderMeta(false)
+            resolved = meta.probeTargets?.[provider]
+              ?? resolveProviderProbeTarget(llmService, settingsService, provider, savedTestUrl, meta.lookup, currentSection)
           }
           const isDefault204 = resolved.url === DEFAULT_TEST_URL
           const probed = await runUnifiedProbe(
@@ -787,8 +1048,10 @@ export function apply(ctx, config) {
             },
             provider,
           )
+          const safeUrl = redactProbeUrl(probed?.url || resolved.url)
+          const safeTarget = probed?.target ? redactProbeUrl(probed.target) : safeUrl
           return Response.json(
-            { ...probed, url: probed?.url || resolved.url, provider, targetSource: resolved.source },
+            { ...probed, target: safeTarget, url: safeUrl, provider, targetSource: resolved.source },
             { headers: { 'cache-control': 'no-store' } },
           )
         }
@@ -802,8 +1065,10 @@ export function apply(ctx, config) {
           },
           '',
         )
+        const safeUrl = redactProbeUrl(probed?.url || targetUrl || DEFAULT_TEST_URL)
+        const safeTarget = probed?.target ? redactProbeUrl(probed.target) : safeUrl
         return Response.json(
-          { ...probed, url: probed?.url || targetUrl || DEFAULT_TEST_URL },
+          { ...probed, target: safeTarget, url: safeUrl },
           { headers: { 'cache-control': 'no-store' } },
         )
       },
@@ -820,13 +1085,14 @@ export function apply(ctx, config) {
       methods: ['POST'],
       requestBody: 'buffered',
       fetch: async (request) => {
-        let body = {}
-        try {
-          const text = await request.text()
-          if (text.trim()) body = JSON.parse(text)
-        } catch {
-          body = {}
+        const parsedReq = await readJsonBody(request)
+        if (!parsedReq.ok) {
+          return Response.json(
+            { ok: false, code: 'invalid-json', error: parsedReq.error },
+            { status: parsedReq.status, headers: { 'cache-control': 'no-store' } },
+          )
         }
+        const body = parsedReq.body
         const action = typeof body?.action === 'string' ? body.action.trim() : 'diagnose'
         if (action === 'clear-logs') {
           const cleared = engine.clearRequestLog()
@@ -837,7 +1103,8 @@ export function apply(ctx, config) {
           )
         }
         if (action === 'logs') {
-          const limit = Number(body?.limit) > 0 ? Math.min(Number(body.limit), 80) : 60
+          const rawLimit = Number(body?.limit)
+          const limit = Number.isFinite(rawLimit) && rawLimit >= 1 ? Math.min(Math.floor(rawLimit), 80) : 80
           const st = engine.getStatus()
           return Response.json(
             {
@@ -862,6 +1129,61 @@ export function apply(ctx, config) {
       connectionCtx.effect(
         () => () => { void Promise.resolve(disposeDiagnose()).catch(() => {}) },
         'dsh-proxy: diagnose route',
+      )
+    }
+
+    const disposeCommand = connectionCtx.connection?.fetch?.register?.({
+      path: COMMAND_PATH,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        const parsedReq = await readJsonBody(request)
+        if (!parsedReq.ok) {
+          return Response.json(
+            { ok: false, kind: 'error', text: parsedReq.error },
+            { status: parsedReq.status, headers: { 'cache-control': 'no-store' } },
+          )
+        }
+        const body = parsedReq.body
+        const rawInput = typeof body?.rawInput === 'string'
+          ? body.rawInput
+          : (typeof body?.args === 'string' ? body.args : '')
+        const sessionId = typeof body?.sessionId === 'string' ? body.sessionId.trim() : ''
+        let agent = null
+        if (sessionId) {
+          try {
+            const agentsSvc = ctx.get?.('agents')
+            agent = agentsSvc?.get?.(sessionId) ?? agentsSvc?.active?.(sessionId) ?? null
+          } catch {
+            // Ignore when agents service is unavailable.
+          }
+        }
+        try {
+          const result = await agentController.command.handler({ rawInput, agent, sessionId })
+          return Response.json(
+            {
+              ok: result?.kind !== 'error',
+              kind: result?.kind === 'error' ? 'error' : 'success',
+              text: String(result?.text ?? ''),
+            },
+            { headers: { 'cache-control': 'no-store' } },
+          )
+        } catch (err) {
+          return Response.json(
+            {
+              ok: false,
+              kind: 'error',
+              text: `执行失败：${err?.message ?? String(err)}`,
+            },
+            { headers: { 'cache-control': 'no-store' } },
+          )
+        }
+      },
+    })
+    if (disposeCommand) {
+      connectionCtx.effect(
+        () => () => { void Promise.resolve(disposeCommand()).catch(() => {}) },
+        'dsh-proxy: command route',
       )
     }
   })

@@ -13,7 +13,7 @@ DeepSeek Harness 进程内出站请求的运行时开关式代理插件，支持
 - **全局代理与双向分流**：三档路由 **直连 / 跟随系统 / 手动代理**（支持 HTTP(S)、SOCKS5 及裸 `host:port` 自动补全 `http://`）；「跟随系统」支持 Windows 注册表、macOS `scutil`、Linux GNOME `gsettings` / KDE `kioslaverc` 与环境变量，支持窗口聚焦/断网重连即时同步、低开销异步变更感知与代理端口 TCP 存活探测；支持 **默认走代理（排除直连）**（`noProxy`）与 **仅指定域名走代理（正向分流）**（`routingPolicy: "only"` + `proxyHosts`，均支持 `192.168.0.0/16`、`fc00::/7` 等 IPv4/IPv6 CIDR 网段）、本地回环与局域网绕过、手动/残留端口离线回退直连（`fallbackDirect`）、常用代理预设，以及子进程环境变量导出。
 - **按模型供应商覆盖**：在任意模型供应商行开启 **「单独配置」** 开关，即可为其选择与全局一致的三档路由 **直连（绕过全局代理）/ 跟随系统 / 手动代理**（优先级：供应商 > 全局），作用于对话请求与模型列表拉取。
 - **连通性检测、自定义地址实测与出站请求日志**：点击全局「测试连接」、单行供应商「测试」、「测试全部」或输入自定义网址检测时，会并行探测目标站可达性、延迟与当前路由的真实出口地区/IP，并对所有已启用的出口检测源（默认 `ipinfo.io` / `api.ip.sb` / `cloudflare.com/cdn-cgi/trace`，可在设置里点 **「出口源」** 自定义增删）并发竞速取最快结果。展开日志面板可查看最近 80 条内存出站请求（自动剥离查询参数与哈希），直观看到实际走代理还是直连、状态码与耗时。
-- **Agent 实时感知与 `/proxy` 命令**：自动向 Agent 注入 `<outbound_proxy>` 实时路由快照并提供 `proxy_status` / `proxy_test` / `proxy_set` 工具（可通过 `agentTools` 开关控制），同时提供 `/proxy` 斜杠命令（`status|on|off|system|manual|test|why|log`），支持不污染对话历史的快捷菜单、结构化 HUD 反馈卡片以及默认探测当前选中模型供应商。
+- **Agent 实时感知与 `/proxy` 命令**：自动向 Agent 注入 `<outbound_proxy>` 实时路由快照并提供 `proxy_status` / `proxy_test` / `proxy_set` 工具（可通过 `agentTools` 开关控制），同时提供 `/proxy` 斜杠命令（`status|on|off|system|manual|test|why|log`）：Desktop/Web 端完全走前端 `commandUi.register` + `inputTriggers` + `POST /api/dsh-proxy/command`（无论是快捷菜单还是手输 `/proxy <参数>` 都不会污染对话历史），纯 CLI/TUI 端保留 Host 命令。搭配结构化 HUD 反馈卡片并默认探测当前选中模型供应商。
 - **常用代理预设与一键填入**：支持一键填入当前检测到的系统代理地址，或把常用代理存为快捷标签，在全局与各供应商间一键复用。
 - **侧栏地球菜单与真实状态指示**：圆点按 Host 真实生效路由显示（绿 = 代理生效，灰 = 直连，红 = 代理不可用/配置失败，黄 = 需重启生效），弹出菜单内直接展示当前代理状态并支持快捷测试连接与刷新系统代理。
 - **热生效**：所有配置均为 Cordis volatile 字段，保存即对下一次请求生效，无需重启 DSH。
@@ -28,7 +28,7 @@ install_bundle target="@xwvyu/dsh-proxy" registry="https://registry.npmjs.org"
 
 安装要求与步骤：
 
-1. **DSH ≥ 0.2.2-rc.5**（见 `engines.dsh`）。低于该版本会被引擎兼容性检查拒绝安装。
+1. **Node.js ≥ 22.19.0** 且 **DSH ≥ 0.2.2-rc.5**（见 `engines`）。低于该版本会被引擎兼容性检查拒绝安装。
 2. 安装后**重启 DSH**，Host 半与浏览器半才会加载。
 3. 安装后默认是 `direct`（直连），到 **设置 → 通用设置 → 网络代理** 配置全局或按供应商覆盖；也可以直接改 profile 的 `cordis.patch.yml` 里 `- id: dsh-proxy` 那条的 `config`。
 
