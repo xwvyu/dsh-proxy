@@ -10,9 +10,10 @@ DeepSeek Harness 进程内出站请求的运行时开关式代理插件，支持
 
 ## 特性
 
-- **全局代理**：三档路由 **直连 / 跟随系统 / 手动代理**（支持 HTTP(S)、SOCKS5 及裸 `host:port` 自动补全 `http://`）；「跟随系统」支持 Windows 注册表、macOS `scutil`、Linux GNOME `gsettings` / KDE `kioslaverc` 与环境变量，支持窗口聚焦/断网重连即时同步、低开销异步变更感知与代理端口 TCP 存活探测；支持自定义 `noProxy` 规则（含 `192.168.0.0/16`、`fc00::/7` 等 IPv4/IPv6 CIDR 网段，跟随系统模式下自动合并）、本地回环与局域网绕过、常用代理预设，以及子进程环境变量导出。
+- **全局代理与双向分流**：三档路由 **直连 / 跟随系统 / 手动代理**（支持 HTTP(S)、SOCKS5 及裸 `host:port` 自动补全 `http://`）；「跟随系统」支持 Windows 注册表、macOS `scutil`、Linux GNOME `gsettings` / KDE `kioslaverc` 与环境变量，支持窗口聚焦/断网重连即时同步、低开销异步变更感知与代理端口 TCP 存活探测；支持 **默认走代理（排除直连）**（`noProxy`）与 **仅指定域名走代理（正向分流）**（`routingPolicy: "only"` + `proxyHosts`，均支持 `192.168.0.0/16`、`fc00::/7` 等 IPv4/IPv6 CIDR 网段）、本地回环与局域网绕过、手动/残留端口离线回退直连（`fallbackDirect`）、常用代理预设，以及子进程环境变量导出。
 - **按模型供应商覆盖**：在任意模型供应商行开启 **「单独配置」** 开关，即可为其选择与全局一致的三档路由 **直连（绕过全局代理）/ 跟随系统 / 手动代理**（优先级：供应商 > 全局），作用于对话请求与模型列表拉取。
-- **一键连通性与真实出口地区检测**：点击全局「测试连接」、单行供应商「测试」或「测试全部」时，会并行检测目标站可达性与当前路由的真实出口地区/IP，并对所有已启用的出口检测源（默认 `ipinfo.io` / `api.ip.sb` / `cloudflare.com/cdn-cgi/trace`，可在设置里点 **「出口源」** 自定义增删任意 JSON / trace / 纯文本 IP 接口）并发竞速取最快结果，不被慢/超时的源拖慢。任意内置或自定义模型供应商均支持配置专属 `testUrl` 测试地址。
+- **连通性检测、自定义地址实测与出站请求日志**：点击全局「测试连接」、单行供应商「测试」、「测试全部」或输入自定义网址检测时，会并行探测目标站可达性、延迟与当前路由的真实出口地区/IP，并对所有已启用的出口检测源（默认 `ipinfo.io` / `api.ip.sb` / `cloudflare.com/cdn-cgi/trace`，可在设置里点 **「出口源」** 自定义增删）并发竞速取最快结果。展开日志面板可查看最近 80 条内存出站请求（自动剥离查询参数与哈希），直观看到实际走代理还是直连、状态码与耗时。
+- **Agent 实时感知与 `/proxy` 命令**：自动向 Agent 注入 `<outbound_proxy>` 实时路由快照并提供 `proxy_status` / `proxy_test` / `proxy_set` 工具（可通过 `agentTools` 开关控制），同时提供 `/proxy` 斜杠命令（`status|on|off|system|manual|test|why|log`）。
 - **常用代理预设与一键填入**：支持一键填入当前检测到的系统代理地址，或把常用代理存为快捷标签，在全局与各供应商间一键复用。
 - **侧栏地球菜单与真实状态指示**：圆点按 Host 真实生效路由显示（绿 = 代理生效，灰 = 直连，红 = 代理不可用/配置失败，黄 = 需重启生效），弹出菜单内直接展示当前代理状态并支持快捷测试连接与刷新系统代理。
 - **热生效**：所有配置均为 Cordis volatile 字段，保存即对下一次请求生效，无需重启 DSH。
@@ -46,7 +47,11 @@ install_bundle target="@xwvyu/dsh-proxy" registry="https://registry.npmjs.org"
 | --- | --- | --- |
 | `mode` | `direct` | 全局模式：`direct` / `system` / `manual`。 |
 | `proxy` | 空 | 全局手动代理地址；支持 `http(s)://`、`socks5://` 或裸 `host:port`（自动补 `http://`），可带 userinfo。 |
-| `noProxy` | `[]` | 自定义直连规则（curl 风格：`host`、`.suffix`、`host:port`、`127.*`、`*.corp`、IPv4/IPv6 CIDR 网段如 `192.168.0.0/16`、`169.254/16`、`fc00::/7`、`*`、`<local>`）；手动模式直接生效，跟随系统模式下与系统绕过规则自动合并。 |
+| `routingPolicy` | `bypass` | 全局分流策略：`bypass`（默认走代理，`noProxy` 直连）或 `only`（仅指定域名走代理，`proxyHosts` 走代理、其余直连；该模式下自动关闭子进程全局环境变量导出）。 |
+| `noProxy` | `[]` | 自定义直连规则（curl 风格：`host`、`.suffix`、`host:port`、`127.*`、`*.corp`、IPv4/IPv6 CIDR 网段如 `192.168.0.0/16`、`169.254/16`、`fc00::/7`、`*`、`<local>`）；在 `bypass` 策略下生效，跟随系统模式下与系统绕过规则自动合并。 |
+| `proxyHosts` | `[]` | 正向分流白名单（规则语法同 `noProxy`），仅在 `routingPolicy` 为 `only` 时生效：命中的域名/IP 走全局代理，其余全局流量直连。 |
+| `fallbackDirect` | `true` | 手动代理或残留系统代理端口离线不可达时自动回退直连（琥珀色状态提示），关闭则直接报错拦截。 |
+| `agentTools` | `true` | 允许 Agent 实时感知 `<outbound_proxy>` 路由状态并调用 `proxy_status` / `proxy_test` / `proxy_set` 工具（关闭后 `/proxy` 斜杠命令仍可用）。 |
 | `exportEnv` | `true` | 将全局代理作为 `HTTP(S)_PROXY`/`NO_PROXY` 导出给之后启动的子进程（shell/curl/git、MCP stdio 服务等）。手写 `NO_PROXY` 等变量不会被覆盖。 |
 | `bypassLoopback` | `true` | 本地回环地址始终直连。关闭后回环流量也走代理。 |
 | `loopbackRules` | `[]` | 自定义本地回环规则（留空使用默认：`localhost`、`127.0.0.0/8`、`::1`、`0.0.0.0`），可在设置里点 **「自定义范围」** 增删或一键恢复默认。 |

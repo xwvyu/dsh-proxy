@@ -13,7 +13,7 @@ window.__ModuleLoader__.load({
     const h = React.createElement
     const memo = typeof React.memo === 'function' ? React.memo : (comp) => comp
     const NS = 'dsh-proxy'
-    const CLIENT_VERSION = '0.4.3'
+    const CLIENT_VERSION = '0.5.0'
     const STATUS_PATH = 'api/dsh-proxy/status'
     const TEST_PATH = 'api/dsh-proxy/test'
     const DIAGNOSE_PATH = 'api/dsh-proxy/diagnose'
@@ -60,9 +60,16 @@ window.__ModuleLoader__.load({
         bypassSystem: '额外直连地址',
         bypassHint: '每行一个，支持域名与 IPv4/IPv6 网段',
         bypassSystemHint: '每行一个，与系统绕过规则合并',
+        routingPolicyBypass: '默认走代理（排除直连）',
+        routingPolicyOnly: '仅指定域名走代理',
+        proxyHostsLabel: '仅走代理的地址',
+        proxyHostsHint: '每行一个，未命中的请求全部直连',
+        proxyHostsPlaceholder: 'api.openai.com\n.anthropic.com\n*.github.com',
+        proxyHostsEmptyHint: '当前代理名单为空，所有全局请求均保持直连。',
         exportEnv: '让之后启动的子进程也使用代理',
-        fallbackDirect: '代理不可达时自动回退直连',
-        fallbackDirectTitle: '勾选：已配置的代理端口离线/拒绝连接时自动回退直连，端口恢复后约 2 秒切回。取消勾选：严格代理模式（Fail-Closed），端口不可达时直接阻断报错，绝不泄漏本机直连 IP',
+        exportEnvOnlyTitle: '「仅指定域名走代理」仅作用于本进程，操作系统环境变量不支持白名单规则',
+        fallbackDirect: '手动/残留端口离线时回退直连',
+        fallbackDirectTitle: '勾选：手动代理或系统代理残留端口离线/拒绝连接时自动回退直连，端口恢复后约 2 秒切回。取消勾选：严格代理模式（Fail-Closed），端口不可达时直接阻断报错，绝不泄漏本机直连 IP',
         fallbackStrictHint: '已关闭自动回退（严格代理模式）：代理端口离线时将直接阻断请求，不回退直连。注：跟随系统模式下若代理软件退出时关闭了系统代理开关，系统本身即为直连；单独设为「直连」的供应商仍保持直连。',
         agentTools: '允许 Agent 感知状态与操作代理工具',
         agentToolsTitle: '在对话上下文同步当前代理状态，并向 Agent 提供 proxy_status / proxy_test / proxy_set 工具（用户始终可在聊天框使用 /proxy 命令）',
@@ -212,16 +219,19 @@ window.__ModuleLoader__.load({
         code_manual_missing: '缺少代理地址',
         code_manual_apply_error: '配置无效',
         code_uninitialized: '尚未初始化',
-        diagSectionTitle: '路由诊断与请求日志',
-        diagSectionHint: '输入任意 URL 检测分流命中规则，并查看进程内最近的出站请求实际路由。',
-        diagToggleOpen: '展开诊断',
+        diagSectionTitle: 'URL 连通测试与请求日志',
+        diagSectionHint: '输入任意域名或 URL 实测连通性、延迟与出口地区，并查看进程内最近的出站请求日志。',
+        diagToggleOpen: '展开测试与日志',
         diagToggleClose: '收起',
         diagCountBadge: '{n} 条请求',
-        diagUrlTitle: '按 URL 路由命中诊断',
-        diagUrlPlaceholder: 'https://api.openai.com/v1/models, 192.168.1.10:8080',
+        diagUrlTitle: '指定 URL 连通性测试',
+        diagUrlHint: '发起真实连通性检测，显示实际路由、延迟与代理出口地区',
+        diagUrlPlaceholder: 'api.openai.com, 192.168.1.1',
         diagScopeGlobal: '全局路由',
-        diagRunBtn: '诊断',
+        diagRunBtn: '测试',
+        diagTesting: '测试中…',
         diagInvalidUrl: '请输入有效的域名或 HTTP(S) URL',
+        test_invalid_url: '请输入有效的域名或 HTTP(S) URL',
         diagDecision_proxied: '未命中绕过规则 → 走代理转发',
         diagDecision_bypass_loopback: '命中本地回环直连',
         diagDecision_bypass_lan: '命中局域网直连',
@@ -247,6 +257,7 @@ window.__ModuleLoader__.load({
         logViaShort_fallback_direct: '直连 · 已回退',
         logViaShort_provider_direct: '直连 · 供应商',
         logViaShort_system_direct: '直连 · 系统关',
+        logViaShort_only_direct: '直连 · 未命中',
         logViaShort_direct_mode: '直连',
       },
       en: {
@@ -261,9 +272,16 @@ window.__ModuleLoader__.load({
         bypassSystem: 'Extra bypass hosts',
         bypassHint: 'One per line — domains or IPv4/IPv6 CIDR',
         bypassSystemHint: 'One per line, merged with OS bypass list',
+        routingPolicyBypass: 'Proxy all (bypass list)',
+        routingPolicyOnly: 'Proxy listed hosts only',
+        proxyHostsLabel: 'Hosts routed via proxy',
+        proxyHostsHint: 'One per line; everything else goes direct',
+        proxyHostsPlaceholder: 'api.openai.com\n.anthropic.com\n*.github.com',
+        proxyHostsEmptyHint: 'Proxy list is empty — all global requests currently go direct.',
         exportEnv: 'Also use the proxy for processes started later',
-        fallbackDirect: 'Auto-fallback to direct when proxy is unreachable',
-        fallbackDirectTitle: 'Checked: auto-fall back to direct when the configured proxy port is offline, and resume within ~2s once it recovers. Unchecked: strict fail-closed mode — blocks proxied traffic instead of leaking direct IP',
+        exportEnvOnlyTitle: 'Allowlist mode applies in-process only; OS proxy env vars cannot express allowlists',
+        fallbackDirect: 'Fallback to direct on offline manual/stale port',
+        fallbackDirectTitle: 'Checked: auto-fall back to direct when a manual or stale system proxy port is offline, and resume within ~2s once it recovers. Unchecked: strict fail-closed mode — blocks proxied traffic instead of leaking direct IP',
         fallbackStrictHint: 'Strict proxy mode (fail-closed): requests fail instead of falling back when the proxy port is offline. Note: in Follow System mode, if quitting your proxy app turns off OS system proxy, OS routing itself becomes direct; providers overridden to Direct remain direct.',
         agentTools: 'Allow Agent proxy awareness & tools',
         agentToolsTitle: 'Share live proxy status in conversation runtime context and expose proxy_status / proxy_test / proxy_set tools (/proxy slash command is always available)',
@@ -413,16 +431,19 @@ window.__ModuleLoader__.load({
         code_manual_missing: 'missing proxy URL',
         code_manual_apply_error: 'invalid configuration',
         code_uninitialized: 'not initialized yet',
-        diagSectionTitle: 'Route diagnostics & request log',
-        diagSectionHint: 'Check which rule a URL hits and inspect live outbound request routes in real time.',
-        diagToggleOpen: 'Diagnose & logs',
+        diagSectionTitle: 'URL connectivity test & request log',
+        diagSectionHint: 'Test live connectivity, latency, and exit region for any URL, and inspect recent outbound requests.',
+        diagToggleOpen: 'Open test & logs',
         diagToggleClose: 'Hide',
         diagCountBadge: '{n} req(s)',
-        diagUrlTitle: 'URL route hit check',
-        diagUrlPlaceholder: 'https://api.openai.com/v1/models, 192.168.1.10:8080',
+        diagUrlTitle: 'Custom URL connectivity test',
+        diagUrlHint: 'Run a live connectivity probe to inspect route, latency, and proxy exit region',
+        diagUrlPlaceholder: 'api.openai.com, 192.168.1.1',
         diagScopeGlobal: 'Global route',
-        diagRunBtn: 'Check',
+        diagRunBtn: 'Test',
+        diagTesting: 'Testing…',
         diagInvalidUrl: 'Enter a valid domain or HTTP(S) URL',
+        test_invalid_url: 'Enter a valid domain or HTTP(S) URL',
         diagDecision_proxied: 'No bypass matched → routed via proxy',
         diagDecision_bypass_loopback: 'Matched loopback bypass',
         diagDecision_bypass_lan: 'Matched LAN bypass',
@@ -448,6 +469,7 @@ window.__ModuleLoader__.load({
         logViaShort_fallback_direct: 'Direct · Fallback',
         logViaShort_provider_direct: 'Direct · Provider',
         logViaShort_system_direct: 'Direct · OS off',
+        logViaShort_only_direct: 'Direct · Unlisted',
         logViaShort_direct_mode: 'Direct',
       },
     }
@@ -712,13 +734,14 @@ window.__ModuleLoader__.load({
 .dshp-logHead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--dshp-hairline)}
 .dshp-logHeadLeft{display:flex;flex-direction:column;gap:2px}
 .dshp-logControls{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
-.dshp-logList{display:flex;flex-direction:column;gap:5px;max-height:256px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:2px}
-.dshp-logRow{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;padding:7px 10px;border-radius:9px;border:1px solid var(--dshp-hairline);background:var(--dshp-glass-bg);font-size:12px;line-height:17px;flex-wrap:wrap}
-.dshp-logMain{display:flex;align-items:center;gap:7px;min-width:0;flex:1}
+.dshp-logList{display:flex;flex-direction:column;gap:6px;max-height:320px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:2px}
+.dshp-logRow{display:flex;flex-direction:column;gap:5px;padding:8px 10px;border-radius:9px;border:1px solid var(--dshp-hairline);background:var(--dshp-glass-bg);font-size:12px;line-height:17px}
+.dshp-logMain{display:flex;align-items:flex-start;gap:7px;min-width:0}
+.dshp-logMain .dshp-dot{margin-top:6px}
 .dshp-logMethod{font-family:var(--dshp-font-mono);font-size:11px;font-weight:600;line-height:15px;padding:1px 5px;border-radius:5px;background:var(--dshp-fill-control);color:var(--dsw-alias-label-secondary);flex:none}
-.dshp-logUrl{font-family:var(--dshp-font-mono);font-size:12px;line-height:17px;color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.dshp-logMeta{display:inline-flex;align-items:center;gap:6px;flex:none;flex-wrap:wrap;font-variant-numeric:tabular-nums}
-.dshp-logTime{font-family:var(--dshp-font-mono);font-size:11px;color:var(--dsw-alias-label-secondary);opacity:.78}
+.dshp-logUrl{font-family:var(--dshp-font-mono);font-size:12px;line-height:17px;color:var(--dsw-alias-label-primary);flex:1;min-width:0;word-break:break-all;white-space:normal}
+.dshp-logMeta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-left:13px;font-variant-numeric:tabular-nums}
+.dshp-logTime{font-family:var(--dshp-font-mono);font-size:11px;line-height:17px;color:var(--dsw-alias-label-secondary);opacity:.78;flex:none;margin-left:auto;padding-left:6px;font-variant-numeric:tabular-nums}
 .dshp-strictNote{font-size:12px;line-height:18px;color:var(--dsw-alias-state-warn-primary,#b45309);padding:7px 10px;border-radius:9px;background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 9%,transparent)}
 `
 
@@ -842,10 +865,13 @@ window.__ModuleLoader__.load({
     function fromSnapshot(snapshot) {
       const value = snapshot?.value ?? {}
       const rules = Array.isArray(value.noProxy) ? value.noProxy : []
+      const allowHosts = Array.isArray(value.proxyHosts) ? value.proxyHosts : []
       return {
         mode: MODES.includes(value.mode) ? value.mode : 'direct',
         proxy: typeof value.proxy === 'string' ? value.proxy : '',
         noProxy: rules.join('\n'),
+        routingPolicy: value.routingPolicy === 'only' ? 'only' : 'bypass',
+        proxyHosts: allowHosts.join('\n'),
         exportEnv: value.exportEnv !== false,
         fallbackDirect: value.fallbackDirect !== false,
         agentTools: value.agentTools !== false,
@@ -1373,15 +1399,19 @@ window.__ModuleLoader__.load({
           setOpen(false)
         }
         const close = () => setOpen(false)
+        const onScroll = (event) => {
+          if (menu.current?.contains(event.target)) return
+          setOpen(false)
+        }
         document.addEventListener('pointerdown', onPointerDown, true)
         window.addEventListener('keydown', onKeyDown, true)
         window.addEventListener('resize', close)
-        window.addEventListener('scroll', close, true)
+        window.addEventListener('scroll', onScroll, true)
         return () => {
           document.removeEventListener('pointerdown', onPointerDown, true)
           window.removeEventListener('keydown', onKeyDown, true)
           window.removeEventListener('resize', close)
-          window.removeEventListener('scroll', close, true)
+          window.removeEventListener('scroll', onScroll, true)
         }
       }, [open])
 
@@ -1633,42 +1663,112 @@ window.__ModuleLoader__.load({
         }
       }
 
+      const dismissDiagResult = () => {
+        probeSeqRef.current.customUrl = (probeSeqRef.current.customUrl ?? 0) + 1
+        setDiagResult(null)
+      }
+
       const runUrlDiagnosis = React.useCallback(async (overrideUrl, overrideProvider) => {
         const target = String(overrideUrl !== undefined ? overrideUrl : diagUrl).trim()
         const prov = overrideProvider !== undefined ? overrideProvider : diagScope
         if (!target) {
-          setDiagResult(null)
+          dismissDiagResult()
           return
         }
+        const seq = (probeSeqRef.current.customUrl ?? 0) + 1
+        probeSeqRef.current.customUrl = seq
+        const wantExit = Boolean(draft.detectExitIp)
+        const url = new URL(TEST_PATH, document.baseURI)
+        const exitAbort = wantExit ? new AbortController() : null
+        const exitPromise = wantExit
+          ? fetch(url, {
+            method: 'POST',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              mode: 'exit-ip',
+              ...(prov ? { provider: prov } : {}),
+            }),
+            signal: exitAbort.signal,
+          }).then((r) => r.json().catch(() => null)).catch(() => null)
+          : null
+
         setDiagLoading(true)
         try {
-          const url = new URL(DIAGNOSE_PATH, document.baseURI)
+          const payload = { url: target }
+          if (prov) payload.provider = prov
+          if (wantExit) payload.includeExit = false
           const res = await fetch(url, {
             method: 'POST',
             credentials: 'same-origin',
             cache: 'no-store',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ action: 'diagnose', url: target, provider: prov || '' }),
-            signal: AbortSignal.timeout(5000),
+            body: JSON.stringify(payload),
+            signal: AbortSignal.timeout(12000),
           })
-          const payload = await res.json().catch(() => null)
-          setDiagResult(payload && typeof payload === 'object' ? payload : { ok: false })
+          const result = await res.json().catch(() => null)
+          const resolved = result && typeof result === 'object'
+            ? result
+            : { ok: false, code: 'http-error', status: res.status, error: `HTTP ${res.status}` }
+          if (probeSeqRef.current.customUrl !== seq) {
+            exitAbort?.abort()
+            return
+          }
+          const attachExitLater = Boolean(wantExit && resolved.ok && !resolved.bypassed)
+          setDiagResult(attachExitLater ? { ...resolved, exitLoading: true } : resolved)
+          void fetchRequestLogs()
+          if (!resolved.ok && (resolved.code === 'refused' || resolved.code === 'reset')) {
+            void route.refresh(true)
+          }
+          if (!attachExitLater) {
+            exitAbort?.abort()
+          } else if (exitPromise) {
+            void exitPromise.then((exitRes) => {
+              if (probeSeqRef.current.customUrl !== seq) return
+              setDiagResult((current) => {
+                if (!current) return current
+                if (exitRes?.ok) {
+                  return {
+                    ...current,
+                    exitLoading: false,
+                    exitError: null,
+                    exit: {
+                      ip: exitRes.ip ?? null,
+                      country: exitRes.country ?? null,
+                      region: exitRes.region ?? null,
+                      city: exitRes.city ?? null,
+                      org: exitRes.org ?? null,
+                      colo: exitRes.colo ?? null,
+                      source: exitRes.source ?? null,
+                    },
+                  }
+                }
+                return {
+                  ...current,
+                  exitLoading: false,
+                  exitError: {
+                    code: exitRes?.code ?? 'timeout',
+                    error: exitRes?.error ?? '',
+                  },
+                }
+              })
+            })
+          }
         } catch {
-          setDiagResult({ ok: false })
+          exitAbort?.abort()
+          if (probeSeqRef.current.customUrl === seq) {
+            setDiagResult({ ok: false, code: 'network-error', error: t('statusUnavailable') })
+          }
         } finally {
-          setDiagLoading(false)
+          if (probeSeqRef.current.customUrl === seq) setDiagLoading(false)
         }
-      }, [diagUrl, diagScope])
+      }, [diagUrl, diagScope, draft.detectExitIp, fetchRequestLogs, route, t])
 
       React.useEffect(() => {
         if (!diagOpen) return
         void fetchRequestLogs()
       }, [diagOpen, route.status?.requestLogSeq, fetchRequestLogs])
-
-      React.useEffect(() => {
-        if (!diagOpen || !diagResult || !diagUrl.trim()) return
-        void runUrlDiagnosis(diagUrl, diagScope)
-      }, [route.status?.generation, route.status?.fallbackActive])
 
       React.useEffect(() => {
         if (!diagScopeOpen) return undefined
@@ -1683,15 +1783,19 @@ window.__ModuleLoader__.load({
           setDiagScopeOpen(false)
         }
         const close = () => setDiagScopeOpen(false)
+        const onScroll = (event) => {
+          if (diagScopeMenuRef.current?.contains(event.target)) return
+          setDiagScopeOpen(false)
+        }
         document.addEventListener('pointerdown', onPointerDown, true)
         window.addEventListener('keydown', onKeyDown, true)
         window.addEventListener('resize', close)
-        window.addEventListener('scroll', close, true)
+        window.addEventListener('scroll', onScroll, true)
         return () => {
           document.removeEventListener('pointerdown', onPointerDown, true)
           window.removeEventListener('keydown', onKeyDown, true)
           window.removeEventListener('resize', close)
-          window.removeEventListener('scroll', close, true)
+          window.removeEventListener('scroll', onScroll, true)
         }
       }, [diagScopeOpen])
 
@@ -1983,6 +2087,8 @@ window.__ModuleLoader__.load({
           mode: 'manual',
           proxy: url,
           noProxy: splitRules(draft.noProxy),
+          routingPolicy: draft.routingPolicy,
+          proxyHosts: splitRules(draft.proxyHosts),
           exportEnv: draft.exportEnv,
           fallbackDirect: draft.fallbackDirect,
           bypassLoopback: draft.bypassLoopback,
@@ -1999,6 +2105,38 @@ window.__ModuleLoader__.load({
         void commit({ noProxy: splitRules(draft.noProxy) })
       }
 
+      const commitProxyHosts = () => {
+        if (!dirty || saving) return
+        if (draft.mode === 'manual') {
+          void commitManual()
+          return
+        }
+        void commit({ proxyHosts: splitRules(draft.proxyHosts) })
+      }
+
+      const changeRoutingPolicy = (nextPolicy) => {
+        if (!ready || saving || nextPolicy === draft.routingPolicy) return
+        setDraft((before) => ({ ...before, routingPolicy: nextPolicy }))
+        if (draft.mode !== 'manual') {
+          void commit({ routingPolicy: nextPolicy })
+          return
+        }
+        if (proxyValid(draft.proxy)) {
+          const url = normalizeClientProxy(draft.proxy)
+          void commit(dirty ? {
+            mode: 'manual',
+            proxy: url,
+            noProxy: splitRules(draft.noProxy),
+            routingPolicy: nextPolicy,
+            proxyHosts: splitRules(draft.proxyHosts),
+            exportEnv: draft.exportEnv,
+            fallbackDirect: draft.fallbackDirect,
+            bypassLoopback: draft.bypassLoopback,
+            bypassLan: draft.bypassLan,
+          } : { routingPolicy: nextPolicy })
+        }
+      }
+
       const toggleFlag = (key, next) => {
         setDraft((before) => ({ ...before, [key]: next }))
         if (draft.mode !== 'manual') {
@@ -2011,6 +2149,8 @@ window.__ModuleLoader__.load({
             mode: 'manual',
             proxy: url,
             noProxy: splitRules(draft.noProxy),
+            routingPolicy: draft.routingPolicy,
+            proxyHosts: splitRules(draft.proxyHosts),
             exportEnv: key === 'exportEnv' ? next : draft.exportEnv,
             fallbackDirect: key === 'fallbackDirect' ? next : draft.fallbackDirect,
             agentTools: key === 'agentTools' ? next : draft.agentTools,
@@ -2926,24 +3066,59 @@ window.__ModuleLoader__.load({
               t(hasCustomRanges ? 'customizeRangesModified' : 'customizeRanges'),
               h(ChevronIcon, { size: 12, up: rangesOpen }))),
 
-          draft.mode !== 'direct' && field(
-            draft.mode === 'system' ? t('bypassSystem') : t('bypass'),
-            h('textarea', {
-              className: 'dshp-textarea',
-              rows: 3,
-              value: draft.noProxy,
-              placeholder: t('bypassPlaceholder'),
-              spellCheck: false,
-              disabled: !writable || saving,
-              onChange: (event) => {
-                setDraft((before) => ({ ...before, noProxy: event.target.value }))
-                setDirty(true)
-                setError('')
-              },
-              onBlur: commitNoProxy,
-            }),
-            draft.mode === 'system' ? t('bypassSystemHint') : t('bypassHint'),
-          ),
+          draft.mode !== 'direct' && h('div', { className: 'dshp-optRow' },
+            h('div', { className: 'dshp-seg dshp-segSm', role: 'group', 'aria-label': t('routingSectionTitle') },
+              ['bypass', 'only'].map((policy) => h('button', {
+                key: policy,
+                type: 'button',
+                className: 'dshp-segBtn',
+                'data-active': draft.routingPolicy === policy ? 'true' : undefined,
+                'aria-pressed': draft.routingPolicy === policy,
+                disabled: !writable || saving,
+                onClick: () => changeRoutingPolicy(policy),
+              }, t(policy === 'only' ? 'routingPolicyOnly' : 'routingPolicyBypass'))))),
+
+          draft.mode !== 'direct' && (draft.routingPolicy === 'only'
+            ? field(
+              t('proxyHostsLabel'),
+              h('textarea', {
+                className: 'dshp-textarea',
+                rows: 3,
+                value: draft.proxyHosts,
+                placeholder: t('proxyHostsPlaceholder'),
+                spellCheck: false,
+                disabled: !writable || saving,
+                onChange: (event) => {
+                  setDraft((before) => ({ ...before, proxyHosts: event.target.value }))
+                  setDirty(true)
+                  setError('')
+                },
+                onBlur: commitProxyHosts,
+              }),
+              t('proxyHostsHint'),
+            )
+            : field(
+              draft.mode === 'system' ? t('bypassSystem') : t('bypass'),
+              h('textarea', {
+                className: 'dshp-textarea',
+                rows: 3,
+                value: draft.noProxy,
+                placeholder: t('bypassPlaceholder'),
+                spellCheck: false,
+                disabled: !writable || saving,
+                onChange: (event) => {
+                  setDraft((before) => ({ ...before, noProxy: event.target.value }))
+                  setDirty(true)
+                  setError('')
+                },
+                onBlur: commitNoProxy,
+              }),
+              draft.mode === 'system' ? t('bypassSystemHint') : t('bypassHint'),
+            )),
+
+          draft.mode !== 'direct' && draft.routingPolicy === 'only' && splitRules(draft.proxyHosts).length === 0 && h('div', {
+            className: 'dshp-fieldSub',
+          }, t('proxyHostsEmptyHint')),
 
           h('div', { className: 'dshp-optList' },
             h('div', { className: 'dshp-optRow' },
@@ -2957,9 +3132,15 @@ window.__ModuleLoader__.load({
               checkbox(draft.fallbackDirect, !writable || saving, (event) => {
                 toggleFlag('fallbackDirect', event.target.checked)
               }, t('fallbackDirect'), t('fallbackDirectTitle')),
-              draft.mode !== 'direct' && checkbox(draft.exportEnv, !writable || saving, (event) => {
-                toggleFlag('exportEnv', event.target.checked)
-              }, t('exportEnv'))),
+              draft.mode !== 'direct' && checkbox(
+                draft.routingPolicy === 'only' ? false : draft.exportEnv,
+                !writable || saving || draft.routingPolicy === 'only',
+                (event) => {
+                  toggleFlag('exportEnv', event.target.checked)
+                },
+                t('exportEnv'),
+                draft.routingPolicy === 'only' ? t('exportEnvOnlyTitle') : undefined,
+              )),
             !draft.fallbackDirect && (draft.mode !== 'direct' || activeOverrideCount > 0) && h('div', {
               className: 'dshp-strictNote',
             }, t('fallbackStrictHint')),
@@ -3313,7 +3494,9 @@ window.__ModuleLoader__.load({
             diagOpen && h('div', { className: 'dshp-diagPanel' },
               // Part A: URL Route Hit Check
               h('div', { className: 'dshp-diagBox' },
-                h('div', { className: 'dshp-subTitle' }, t('diagUrlTitle')),
+                h('div', { className: 'dshp-logHeadLeft' },
+                  h('span', { className: 'dshp-subTitle' }, t('diagUrlTitle')),
+                  h('span', { className: 'dshp-fieldSub' }, t('diagUrlHint'))),
                 h('div', { className: 'dshp-diagRow' },
                   h('input', {
                     className: 'dshp-input dshp-inputSm',
@@ -3370,7 +3553,7 @@ window.__ModuleLoader__.load({
                           onClick: () => {
                             setDiagScopeOpen(false)
                             setDiagScope(opt.id)
-                            if (diagUrl.trim()) void runUrlDiagnosis(diagUrl, opt.id)
+                            dismissDiagResult()
                           },
                         },
                           h('span', { className: 'dshp-ddItemMain' },
@@ -3384,35 +3567,13 @@ window.__ModuleLoader__.load({
                     className: 'dshp-btn',
                     disabled: diagLoading || !diagUrl.trim(),
                     onClick: () => void runUrlDiagnosis(),
-                  }, t('diagRunBtn'))),
+                  }, diagLoading ? t('diagTesting') : t('diagRunBtn'))),
 
-                diagResult && (!diagResult.ok
-                  ? h('div', { className: 'dshp-error', role: 'alert' },
-                    h('span', { className: 'dshp-dot', 'data-state': 'error' }),
-                    h('span', null, t('diagInvalidUrl')))
-                  : (() => {
-                    const isDirect = diagResult.effectiveRoute === 'direct'
-                    const isFallback = diagResult.decision === 'fallback-direct'
-                    const dotSt = isFallback ? 'warn' : 'active'
-                    const viaLabel = isDirect
-                      ? (isFallback ? t('testFallbackDirect') : t('direct'))
-                      : `${diagResult.effectiveRoute === 'socks5' ? 'SOCKS5' : 'HTTP'} · ${shortProxyLabel(diagResult.endpoint)}`
-                    const reasonText = label(t, 'diagDecision', diagResult.decision) || diagResult.decision
-                    return h('div', { className: 'dshp-diagCard', role: 'status' },
-                      h('div', { className: 'dshp-diagCardTop' },
-                        h('span', { className: 'dshp-diagPath' },
-                          h('span', { className: 'dshp-dot', 'data-state': dotSt }),
-                          h('span', null, viaLabel),
-                          h('span', { className: 'dshp-testArrow', 'aria-hidden': true }, '→'),
-                          h('span', null, `${diagResult.hostname}:${diagResult.port}`)),
-                        diagResult.provider && h('span', { className: 'dshp-provId' }, diagResult.provider)),
-                      h('div', { className: 'dshp-diagReason' },
-                        h('span', null, reasonText),
-                        diagResult.matchedRule && h('span', { className: 'dshp-ruleChip' }, diagResult.matchedRule),
-                        isFallback && diagResult.configuredEndpoint && h('span', {
-                          className: 'dshp-monoPill dshp-monoPillMuted',
-                        }, shortProxyLabel(diagResult.configuredEndpoint))))
-                  })())),
+                diagResult && h(TestResultCard, {
+                  t,
+                  res: diagResult,
+                  onDismiss: dismissDiagResult,
+                })),
 
               // Part B: Recent Outbound Request Log
               h('div', { className: 'dshp-diagBox' },
@@ -3479,13 +3640,13 @@ window.__ModuleLoader__.load({
                           h('span', { className: 'dshp-dot', 'data-state': rowDot }),
                           h('span', { className: 'dshp-logMethod' }, item.method || 'GET'),
                           h('span', { className: 'dshp-logUrl' }, shortLogTarget(item)),
-                          item.provider && h('span', { className: 'dshp-provId' }, item.provider)),
+                          h('span', { className: 'dshp-logTime' }, formatClock(item.at))),
                         h('div', { className: 'dshp-logMeta' },
                           h('span', { className: 'dshp-testChip' }, viaBadge),
                           h('span', {
                             className: `dshp-testChip${item.ok === false || item.error ? ' dshp-testChipWarn' : ''}`,
                           }, [statusChip, ms].filter(Boolean).join(' · ')),
-                          h('span', { className: 'dshp-logTime' }, formatClock(item.at))))
+                          item.provider && h('span', { className: 'dshp-provId' }, item.provider)))
                     })))))
         })())
     }
@@ -3534,15 +3695,19 @@ window.__ModuleLoader__.load({
           setOpen(false)
         }
         const close = () => setOpen(false)
+        const onScroll = (event) => {
+          if (popup.current?.contains(event.target)) return
+          setOpen(false)
+        }
         document.addEventListener('pointerdown', onPointerDown, true)
         window.addEventListener('keydown', onKeyDown, true)
         window.addEventListener('resize', close)
-        window.addEventListener('scroll', close, true)
+        window.addEventListener('scroll', onScroll, true)
         return () => {
           document.removeEventListener('pointerdown', onPointerDown, true)
           window.removeEventListener('keydown', onKeyDown, true)
           window.removeEventListener('resize', close)
-          window.removeEventListener('scroll', close, true)
+          window.removeEventListener('scroll', onScroll, true)
         }
       }, [open])
 

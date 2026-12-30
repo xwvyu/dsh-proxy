@@ -18,7 +18,7 @@ import {
   createAgentProxyController,
   formatRuntimeProxyContext,
 } from './lib/agent-surface.js'
-import { DEFAULT_TEST_URL, PROVIDER_MODES, PROXY_MODES, createEngine, readSection } from './lib/proxy-core.js'
+import { DEFAULT_TEST_URL, PROVIDER_MODES, PROXY_MODES, ROUTING_POLICIES, createEngine, readSection } from './lib/proxy-core.js'
 
 export { createAgentProxyController, formatRuntimeProxyContext, readSection }
 
@@ -102,6 +102,10 @@ export const Config = z.object({
   proxy: z.string().default('').volatile(),
   /** Hosts that bypass the proxy (curl-style: host, .suffix, host:port, *, <local>). */
   noProxy: z.array(String).default([]).volatile(),
+  /** Routing policy: `bypass` proxies everything except `noProxy`; `only` routes direct except `proxyHosts`. */
+  routingPolicy: z.union(ROUTING_POLICIES).default('bypass').volatile(),
+  /** Hosts that route through the proxy when `routingPolicy` is `only` (same syntax as `noProxy`). */
+  proxyHosts: z.array(String).default([]).volatile(),
   /** Also export HTTP(S)_PROXY/NO_PROXY so later child processes follow the route. */
   exportEnv: z.boolean().default(true).volatile(),
   /** Automatically fall back to direct when the active proxy endpoint is unreachable, and recover when it returns. */
