@@ -70,6 +70,28 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.4",
-    "@deepseek-ai/schemastery": "^3.19.0"
+    "@deepseek-ai/schemastery": "^3.19.0",
+    "@deepseek-ai/dsh-http-proxy": ">=0.2.2-rc.5 <0.5.0-0",
+    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.5 <0.5.0-0",
+    "@deepseek-ai/dsh-commands": ">=0.2.2-rc.5 <0.5.0-0",
+    "@deepseek-ai/dsh-system-prompt": ">=0.2.2-rc.5 <0.5.0-0",
+    "@deepseek-ai/dsh-settings": ">=0.2.2-rc.5 <0.5.0-0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-http-proxy": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-tools": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-commands": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-system-prompt": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-settings": {
+      "optional": true
+    }
   }
 }

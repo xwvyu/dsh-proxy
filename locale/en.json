@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Network proxy",
-    "description": "Routes outbound requests made inside the Harness through an HTTP(S) or SOCKS5 proxy without a restart, with global routing and per-provider overrides. Supports Direct, Follow system (Windows Registry, macOS scutil, Linux GNOME/KDE, or proxy environment variables), and Manual modes, customizable loopback & LAN CIDR bypass, reusable proxy presets, real exit IP/region detection, per-provider custom test URLs, and a sidebar quick switch."
+    "description": "Routes outbound requests made inside the Harness (including web_fetch and child processes) through an HTTP(S) or SOCKS5 proxy without a restart, with global routing, per-provider overrides, automatic direct fallback on unreachable proxies, real exit IP/region detection, Agent awareness & proxy_status/proxy_test/proxy_set tools, /proxy slash command, and a sidebar quick switch."
   }
 }

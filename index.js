@@ -10,9 +10,17 @@
 import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import z from '@deepseek-ai/schemastery'
+import {
+  PROXY_PROMPT_SECTION_ORDER,
+  PROXY_RUNTIME_CONTEXT_ORDER,
+  PROXY_TOOLS_GUIDANCE,
+  PROXY_TOOLS_RETIREMENT,
+  createAgentProxyController,
+  formatRuntimeProxyContext,
+} from './lib/agent-surface.js'
 import { DEFAULT_TEST_URL, PROVIDER_MODES, PROXY_MODES, createEngine, readSection } from './lib/proxy-core.js'
 
-export { readSection }
+export { createAgentProxyController, formatRuntimeProxyContext, readSection }
 
 const PKG_URL = new URL('./package.json', import.meta.url)
 
@@ -94,6 +102,10 @@ export const Config = z.object({
   noProxy: z.array(String).default([]).volatile(),
   /** Also export HTTP(S)_PROXY/NO_PROXY so later child processes follow the route. */
   exportEnv: z.boolean().default(true).volatile(),
+  /** Automatically fall back to direct when the active proxy endpoint is unreachable, and recover when it returns. */
+  fallbackDirect: z.boolean().default(true).volatile(),
+  /** Expose live outbound proxy runtime context and `proxy_status` / `proxy_test` / `proxy_set` tools to Agents. */
+  agentTools: z.boolean().default(true).volatile(),
   /** Keep loopback traffic direct regardless of the bypass rules. */
   bypassLoopback: z.boolean().default(true).volatile(),
   /** Optional custom loopback rules (empty array uses built-in defaults). */
@@ -317,9 +329,17 @@ function attachExitInfo(connResult, exitResult, exitRequested = false) {
  */
 export function apply(ctx, config) {
   const engine = createEngine(ctx?.logger)
-  const section = () => readSection(config)
+  let memoryPatch = null
+  const section = () => {
+    const base = readSection(config)
+    return memoryPatch ? { ...base, ...memoryPatch } : base
+  }
   let llmService = null
   let settingsService = null
+  let toolsService = null
+  let systemPromptService = null
+  let activeToolDisposers = []
+  let activePromptDisposers = []
   let providerMetaCache = null
   let providerMetaCachedAt = 0
   let providerMetaVersion = 0
@@ -329,13 +349,141 @@ export function apply(ctx, config) {
     providerMetaCachedAt = 0
   }
 
-  engine.apply(section())
-  ctx.on('loader/volatile-update', () => {
+  const persistPatch = async (patch) => {
+    if (!patch || typeof patch !== 'object') return
+    if (settingsService && typeof settingsService.mutate === 'function') {
+      const ops = Object.entries(patch).map(([key, value]) => ({
+        op: 'set',
+        path: [key],
+        value,
+      }))
+      await settingsService.mutate(name, ops)
+      memoryPatch = null
+      return
+    }
+    if (settingsService && typeof settingsService.update === 'function') {
+      await settingsService.update(name, patch)
+      memoryPatch = null
+      return
+    }
+    memoryPatch = { ...(memoryPatch ?? {}), ...patch }
     invalidateProviderMeta()
     engine.apply(section())
+  }
+
+  const agentController = createAgentProxyController({
+    engine,
+    getSection: section,
+    persistPatch,
+    resolveProbeTarget: (providerId, customTestUrl) =>
+      resolveProviderProbeTarget(llmService, settingsService, providerId, customTestUrl),
+    collectProviders: () => collectAvailableProviders(llmService),
+  })
+
+  const disposeToolRegistrations = () => {
+    const list = activeToolDisposers
+    activeToolDisposers = []
+    for (const dispose of list) {
+      try { dispose?.() } catch {}
+    }
+  }
+
+  const disposePromptRegistrations = () => {
+    const list = activePromptDisposers
+    activePromptDisposers = []
+    for (const dispose of list) {
+      try { dispose?.() } catch {}
+    }
+  }
+
+  const syncAgentCapabilities = () => {
+    const enabled = section().agentTools !== false
+    if (!enabled) {
+      disposeToolRegistrations()
+      disposePromptRegistrations()
+      return
+    }
+    if (toolsService && activeToolDisposers.length === 0 && typeof toolsService.register === 'function') {
+      for (const tool of agentController.tools) {
+        try {
+          const dispose = toolsService.register(tool)
+          if (typeof dispose === 'function') activeToolDisposers.push(dispose)
+        } catch (err) {
+          ctx?.logger?.warn?.(`dsh-proxy: failed to register tool "${tool.name}" — ${err?.message ?? String(err)}`)
+        }
+      }
+    }
+    if (systemPromptService && activePromptDisposers.length === 0) {
+      try {
+        if (typeof systemPromptService.section === 'function') {
+          const disposeSec = systemPromptService.section({
+            name: 'tool:dsh-proxy',
+            order: PROXY_PROMPT_SECTION_ORDER,
+            interpolate: false,
+            text: PROXY_TOOLS_GUIDANCE,
+            retirement: PROXY_TOOLS_RETIREMENT,
+          })
+          if (typeof disposeSec === 'function') activePromptDisposers.push(disposeSec)
+        }
+        if (typeof systemPromptService.context === 'function') {
+          const disposeCtx = systemPromptService.context({
+            name: 'dsh-proxy:route',
+            order: PROXY_RUNTIME_CONTEXT_ORDER,
+            interpolate: false,
+            text: () => formatRuntimeProxyContext(engine.getStatus()),
+          })
+          if (typeof disposeCtx === 'function') activePromptDisposers.push(disposeCtx)
+        }
+      } catch (err) {
+        ctx?.logger?.warn?.(`dsh-proxy: failed to register systemPrompt awareness — ${err?.message ?? String(err)}`)
+      }
+    }
+  }
+
+  engine.apply(section())
+  ctx.on('loader/volatile-update', () => {
+    memoryPatch = null
+    invalidateProviderMeta()
+    engine.apply(section())
+    syncAgentCapabilities()
   })
   ctx.on('settings/document-updated', () => invalidateProviderMeta())
-  ctx.effect(() => () => engine.restore(), 'dsh-proxy: dispatcher lifetime')
+  ctx.effect(() => () => {
+    disposeToolRegistrations()
+    disposePromptRegistrations()
+    engine.restore()
+  }, 'dsh-proxy: dispatcher lifetime')
+
+  // Expose model-facing proxy_status / proxy_test / proxy_set tools when available.
+  ctx.inject(['tools'], (toolsCtx) => {
+    const svc = toolsCtx.tools
+    toolsService = svc
+    syncAgentCapabilities()
+    toolsCtx.effect(() => () => {
+      disposeToolRegistrations()
+      if (toolsService === svc) toolsService = null
+    }, 'dsh-proxy: agent tools')
+  })
+
+  // Expose live outbound proxy runtime context & tool guidance in Agent conversations.
+  ctx.inject(['systemPrompt'], (spCtx) => {
+    const svc = spCtx.systemPrompt
+    systemPromptService = svc
+    syncAgentCapabilities()
+    spCtx.effect(() => () => {
+      disposePromptRegistrations()
+      if (systemPromptService === svc) systemPromptService = null
+    }, 'dsh-proxy: systemPrompt awareness')
+  })
+
+  // Register human `/proxy` slash command in Chat & CLI.
+  ctx.inject(['commands'], (cmdCtx) => {
+    if (typeof cmdCtx.commands?.register !== 'function') return
+    cmdCtx.effect(
+      () => cmdCtx.commands.register(agentController.command),
+      'dsh-proxy: /proxy command',
+    )
+  })
 
   // The general settings group owns this section's UI, so no automatic page.
   ctx.inject(['settings'], (settingsCtx) => {
@@ -417,10 +565,10 @@ export function apply(ctx, config) {
         ])
         const baseStatus = engine.getStatus() ?? { ok: false, code: 'uninitialized', providers: {} }
         const provHealthSig = Object.entries(health.providers ?? {})
-          .map(([id, ph]) => `${id}:${ph?.reachable ? 1 : 0}:${ph?.error ?? ''}`)
+          .map(([id, ph]) => `${id}:${ph?.reachable ? 1 : 0}:${ph?.error ?? ''}:${baseStatus.providers?.[id]?.fallbackActive ? 1 : 0}`)
           .sort()
           .join(',')
-        const etag = `W/"${baseStatus.generation ?? 0}:${health.proxyReachable === null ? 'n' : health.proxyReachable ? '1' : '0'}:${health.proxyReachableError ?? ''}:${baseStatus.proxyDegraded?.at ?? ''}:${detectedSystemProxy?.endpoint ?? ''}:${diskVersion ?? BOOT_VERSION ?? ''}:${providerMetaVersion}:${provHealthSig}"`
+        const etag = `W/"${baseStatus.generation ?? 0}:${baseStatus.fallbackActive ? 1 : 0}:${baseStatus.harnessSync?.state ?? ''}:${health.proxyReachable === null ? 'n' : health.proxyReachable ? '1' : '0'}:${health.proxyReachableError ?? ''}:${baseStatus.proxyDegraded?.at ?? ''}:${detectedSystemProxy?.endpoint ?? ''}:${diskVersion ?? BOOT_VERSION ?? ''}:${providerMetaVersion}:${provHealthSig}"`
         const ifNoneMatch = request?.headers?.get?.('if-none-match')
         if (!forceRefresh && ifNoneMatch && ifNoneMatch === etag) {
           return new Response(null, {

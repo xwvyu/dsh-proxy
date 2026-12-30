@@ -41,7 +41,7 @@ window.__ModuleLoader__.load({
       { id: 'custom', url: '', label: null, labelKey: 'testTargetCustom', host: '' },
     ]
     const STATUS_POLL_ACTIVE_MS = 4_000
-    const STATUS_POLL_IDLE_MS = 15_000
+    const STATUS_POLL_IDLE_MS = 4_000
     const STATUS_POLL_DIRECT_MS = 30_000
     const BARE_HOST_PORT = /^(?:[^\s@/:]+(?::[^\s@/]*)?@)?(?:\[[^\]]+\]|[^\s/:]+):\d{1,5}\/?$/
 
@@ -59,6 +59,10 @@ window.__ModuleLoader__.load({
         bypassHint: '每行一个，支持域名与 IPv4/IPv6 网段',
         bypassSystemHint: '每行一个，与系统绕过规则合并',
         exportEnv: '让之后启动的子进程也使用代理',
+        fallbackDirect: '代理不可达时自动回退直连',
+        fallbackDirectTitle: '检测到代理端口离线或拒绝连接时自动切换直连（含 web_fetch 与子进程），代理恢复后约 2 秒内自动切回',
+        agentTools: '允许 Agent 感知状态与操作代理工具',
+        agentToolsTitle: '在对话上下文同步当前代理状态，并向 Agent 提供 proxy_status / proxy_test / proxy_set 工具（用户始终可在聊天框使用 /proxy 命令）',
         bypassLoopback: '本地回环始终直连',
         bypassLan: '局域网地址始终直连',
         bypassLanTitle: '绕过 10.0.0.0/8、172.16.0.0/12、192.168.0.0/16、169.254.0.0/16、fc00::/7、fe80::/10 与 *.local',
@@ -118,6 +122,7 @@ window.__ModuleLoader__.load({
         testFailed: '连接失败',
         testVia: '经',
         testBypassed: '直连（绕过）',
+        testFallbackDirect: '直连（已回退）',
         test_invalid_url: '测试地址无效',
         test_parse_error: '出口响应解析失败',
         test_proxy_auth: '代理需要鉴权 (407)',
@@ -151,7 +156,9 @@ window.__ModuleLoader__.load({
         statusBadgeError: '异常',
         statusBadgeOffline: '网络断开',
         statusBadgeUnreachable: '代理不可达',
+        statusBadgeFallback: '已回退直连',
         proxyUnreachable: '代理端口不可达',
+        fallbackActiveNotice: '代理不可达，已自动回退直连',
         networkOffline: '本机网络已断开',
         bypassCountLabel: '条绕过',
         bypassListTitle: '当前生效绕过规则',
@@ -193,8 +200,9 @@ window.__ModuleLoader__.load({
         source_none: '无来源',
         code_direct: '未启用全局代理',
         directSummary: '直连（未启用全局代理）',
+        systemDirectSummary: '跟随系统 · 系统未开启代理，当前直连',
         code_applied: '已应用',
-        code_system_unavailable: '没有可用的系统代理',
+        code_system_unavailable: '系统未开启代理，当前直连',
         code_system_pac_only: '系统代理是 PAC 脚本，无法跟随',
         code_system_detection_error: '系统代理读取失败',
         code_system_apply_error: '系统代理应用失败',
@@ -215,6 +223,10 @@ window.__ModuleLoader__.load({
         bypassHint: 'One per line — domains or IPv4/IPv6 CIDR',
         bypassSystemHint: 'One per line, merged with OS bypass list',
         exportEnv: 'Also use the proxy for processes started later',
+        fallbackDirect: 'Auto-fallback to direct when proxy is unreachable',
+        fallbackDirectTitle: 'Automatically falls back to direct (including web_fetch and child env) when the proxy port goes offline, and resumes within ~2s once it returns',
+        agentTools: 'Allow Agent proxy awareness & tools',
+        agentToolsTitle: 'Share live proxy status in conversation runtime context and expose proxy_status / proxy_test / proxy_set tools (/proxy slash command is always available)',
         bypassLoopback: 'Always keep loopback direct',
         bypassLan: 'Always keep LAN addresses direct',
         bypassLanTitle: 'Bypass 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, fc00::/7, fe80::/10, and *.local',
@@ -274,6 +286,7 @@ window.__ModuleLoader__.load({
         testFailed: 'Failed',
         testVia: 'via',
         testBypassed: 'Direct (bypass)',
+        testFallbackDirect: 'Direct (fallback)',
         test_invalid_url: 'Invalid test URL',
         test_parse_error: 'Unexpected exit-IP response',
         test_proxy_auth: 'Proxy authentication required (407)',
@@ -307,7 +320,9 @@ window.__ModuleLoader__.load({
         statusBadgeError: 'Issue',
         statusBadgeOffline: 'Offline',
         statusBadgeUnreachable: 'Unreachable',
+        statusBadgeFallback: 'Fallback direct',
         proxyUnreachable: 'proxy port unreachable',
+        fallbackActiveNotice: 'proxy unreachable, fell back to direct',
         networkOffline: 'Network disconnected',
         bypassCountLabel: 'bypass',
         bypassListTitle: 'Active bypass rules',
@@ -349,8 +364,9 @@ window.__ModuleLoader__.load({
         source_none: 'no source',
         code_direct: 'no global proxy',
         directSummary: 'Direct (no global proxy)',
+        systemDirectSummary: 'Follow system · System proxy off, routing direct',
         code_applied: 'applied',
-        code_system_unavailable: 'no usable system proxy',
+        code_system_unavailable: 'system proxy off (routing direct)',
         code_system_pac_only: 'system proxy is a PAC script',
         code_system_detection_error: 'system proxy detection failed',
         code_system_apply_error: 'system proxy apply failed',
@@ -422,6 +438,8 @@ window.__ModuleLoader__.load({
 .dshp-badge{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:500;line-height:17px;background:var(--dshp-fill-control);color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
 .dshp-badge[data-state="active"]{background:color-mix(in srgb,var(--dsw-alias-state-success-primary,#16a34a) 11%,transparent);color:var(--dsw-alias-state-success-primary,#16a34a)}
 .dshp-badge[data-state="error"]{background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#dc2626) 11%,transparent);color:var(--dsw-alias-state-error-primary,#dc2626)}
+.dshp-badge[data-state="warn"]{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 12%,transparent);color:var(--dsw-alias-state-warn-primary,#b45309)}
+.dshp-monoPillMuted{opacity:.65;text-decoration:line-through}
 .dshp-dot{width:6px;height:6px;border-radius:50%;flex:none;background:var(--dsw-alias-state-idle-primary,#9ca3af)}
 .dshp-dot[data-state="active"]{background:var(--dsw-alias-state-success-primary,#16a34a)}
 .dshp-dot[data-state="error"]{background:var(--dsw-alias-state-error-primary,#dc2626)}
@@ -590,7 +608,7 @@ window.__ModuleLoader__.load({
 .dshp-quickDot{position:absolute;right:-1px;bottom:-1px;width:6.5px;height:6.5px;border-radius:50%;border:1.5px solid var(--dsw-specific-sidebar-fill);background:var(--dsw-alias-state-idle-primary)}
 .dshp-quick[data-state="active"] .dshp-quickDot{background:var(--dsw-alias-state-success-primary)}
 .dshp-quick[data-state="error"] .dshp-quickDot{background:var(--dsw-alias-state-error-primary)}
-.dshp-quick[data-state="restart"] .dshp-quickDot{background:var(--dsw-alias-state-warn-primary,#d97706)}
+.dshp-quick[data-state="restart"] .dshp-quickDot,.dshp-quick[data-state="warn"] .dshp-quickDot{background:var(--dsw-alias-state-warn-primary,#d97706)}
 .dshp-quickError{position:absolute;bottom:44px;left:0;z-index:60;width:max-content;max-width:240px;padding:7px 11px;border-radius:12px;background:var(--dshp-frost-bg);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid var(--dshp-frost-border);color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:17px;box-shadow:var(--dshp-frost-shadow);cursor:pointer}
 .dshp-menu{position:fixed;z-index:999;min-width:236px;max-width:296px;padding:6px;border-radius:18px;border:1px solid var(--dshp-frost-border);background:var(--dshp-frost-bg);backdrop-filter:blur(32px) saturate(180%);-webkit-backdrop-filter:blur(32px) saturate(180%);box-shadow:var(--dshp-frost-shadow);display:flex;flex-direction:column}
 .dshp-menuHeader{display:flex;flex-direction:column;gap:3px;padding:8px 12px 9px}
@@ -598,6 +616,7 @@ window.__ModuleLoader__.load({
 .dshp-menuTitle{color:var(--dsw-alias-label-primary);font-size:13px;font-weight:600;letter-spacing:-.01em;line-height:18px}
 .dshp-menuStatus{display:flex;align-items:center;gap:6px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:17px;font-family:var(--dshp-font-mono);word-break:break-word}
 .dshp-menuStatusErr{color:var(--dsw-alias-state-error-primary);font-family:var(--dshp-font-sans)}
+.dshp-menuStatusWarn{color:var(--dsw-alias-state-warn-primary,#b45309);font-family:var(--dshp-font-sans)}
 .dshp-menuSep{height:1px;background:var(--dshp-hairline);margin:4px 10px}
 .dshp-menuTestRes{margin:6px 6px 2px;padding:8px 10px}
 .dshp-menuItem{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:8.5px 12px;border:0;border-radius:11px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;font-weight:450;line-height:18px;text-align:left;cursor:pointer;transition:background-color .12s ease}
@@ -733,6 +752,8 @@ window.__ModuleLoader__.load({
         proxy: typeof value.proxy === 'string' ? value.proxy : '',
         noProxy: rules.join('\n'),
         exportEnv: value.exportEnv !== false,
+        fallbackDirect: value.fallbackDirect !== false,
+        agentTools: value.agentTools !== false,
         bypassLoopback: value.bypassLoopback !== false,
         loopbackRules: readRuleList(value.loopbackRules),
         bypassLan: value.bypassLan !== false,
@@ -1130,7 +1151,7 @@ window.__ModuleLoader__.load({
       const ms = typeof res.latencyMs === 'number' ? `${res.latencyMs} ms` : ''
       const isDirectVia = res.route === 'direct' || !res.endpoint
       const viaLabel = isDirectVia
-        ? (res.bypassed ? t('testBypassed') : t('direct'))
+        ? (res.fallbackActive ? t('testFallbackDirect') : (res.bypassed ? t('testBypassed') : t('direct')))
         : shortProxyLabel(res.endpoint)
       const host = res.kind === 'exit-ip' ? '' : (res.target ? displayHost(res.target) : '')
       const statusText = res.ok
@@ -1332,10 +1353,12 @@ window.__ModuleLoader__.load({
       if (!online) return 'error'
       if (restartMessage) return 'restart'
       if (!status) return 'direct'
+      if (status.fallbackActive) return 'warn'
       if (status.route && status.route !== 'direct') {
         if (status.proxyReachable === false || status.proxyDegraded) return 'error'
         return 'active'
       }
+      if (mode === 'system' && status.code === 'system-unavailable') return 'direct'
       if (mode !== 'direct' && status.code && status.code !== 'applied' && status.code !== 'direct') return 'error'
       return 'direct'
     }
@@ -1344,6 +1367,11 @@ window.__ModuleLoader__.load({
     function quickMenuStatus(t, mode, status, online = true) {
       if (!online) return { text: t('networkOffline'), isError: true }
       if (!status) return { text: t('loading'), isError: false }
+      if (status.fallbackActive) {
+        const proto = status.configuredRoute === 'socks5' ? 'SOCKS5' : 'HTTP'
+        const ep = displayEndpoint(status.configuredEndpoint) || '—'
+        return { text: `${proto} → ${ep} · ${t('fallbackActiveNotice')}`, isError: false, isWarn: true }
+      }
       if (status.route && status.route !== 'direct') {
         const proto = status.route === 'socks5' ? 'SOCKS5' : 'HTTP'
         const ep = displayEndpoint(status.httpEndpoint || status.httpsEndpoint) || '—'
@@ -1355,6 +1383,9 @@ window.__ModuleLoader__.load({
           return { text: `${proto} → ${ep} · ${reason}`, isError: true }
         }
         return { text: `${proto} → ${ep}`, isError: false }
+      }
+      if (mode === 'system' && status.code === 'system-unavailable') {
+        return { text: t('systemDirectSummary'), isError: false }
       }
       if (mode !== 'direct' && status.code && status.code !== 'direct' && status.code !== 'applied') {
         return { text: label(t, 'code', status.code), isError: true }
@@ -1368,8 +1399,18 @@ window.__ModuleLoader__.load({
       if (status.mode === 'direct' && status.code === 'direct') {
         return t('directSummary')
       }
+      if (status.mode === 'system' && status.code === 'system-unavailable') {
+        return t('systemDirectSummary')
+      }
       const parts = [t(status.mode) || status.mode]
       if (status.source && status.source !== 'none') parts.push(label(t, 'source', status.source))
+      if (status.fallbackActive) {
+        if (status.configuredEndpoint) {
+          parts.push(`${status.configuredRoute === 'socks5' ? 'SOCKS5' : 'HTTP'} → ${displayEndpoint(status.configuredEndpoint) || '—'}`)
+        }
+        parts.push(t('fallbackActiveNotice'))
+        return parts.filter(Boolean).join(' · ')
+      }
       parts.push(label(t, 'code', status.code))
       if (status.route !== 'direct') {
         parts.push(`${status.route === 'socks5' ? 'SOCKS5' : 'HTTP'} → ${displayEndpoint(status.httpEndpoint) || '—'}`)
@@ -1389,8 +1430,11 @@ window.__ModuleLoader__.load({
       if (entryStatus.code === 'applied') {
         const parts = []
         if (entryStatus.mode === 'system') parts.push(label(t, 'source', entryStatus.source))
-        if (entryStatus.endpoint) parts.push(`${entryStatus.route === 'socks5' ? 'SOCKS5' : 'HTTP'} → ${displayEndpoint(entryStatus.endpoint)}`)
-        if (entryStatus.reachable === false) parts.push(t('proxyUnreachable'))
+        const ep = entryStatus.configuredEndpoint || entryStatus.endpoint
+        const proto = (entryStatus.configuredRoute || entryStatus.route) === 'socks5' ? 'SOCKS5' : 'HTTP'
+        if (ep) parts.push(`${proto} → ${displayEndpoint(ep)}`)
+        if (entryStatus.fallbackActive) parts.push(t('statusBadgeFallback'))
+        else if (entryStatus.reachable === false) parts.push(t('proxyUnreachable'))
         return parts.filter(Boolean).join(' · ')
       }
       return `${label(t, 'code', entryStatus.code)} · ${t('providerFallback')}`
@@ -1720,6 +1764,7 @@ window.__ModuleLoader__.load({
           proxy: url,
           noProxy: splitRules(draft.noProxy),
           exportEnv: draft.exportEnv,
+          fallbackDirect: draft.fallbackDirect,
           bypassLoopback: draft.bypassLoopback,
           bypassLan: draft.bypassLan,
         })
@@ -1747,6 +1792,7 @@ window.__ModuleLoader__.load({
             proxy: url,
             noProxy: splitRules(draft.noProxy),
             exportEnv: key === 'exportEnv' ? next : draft.exportEnv,
+            fallbackDirect: key === 'fallbackDirect' ? next : draft.fallbackDirect,
             bypassLoopback: key === 'bypassLoopback' ? next : draft.bypassLoopback,
             bypassLan: key === 'bypassLan' ? next : draft.bypassLan,
             detectExitIp: key === 'detectExitIp' ? next : draft.detectExitIp,
@@ -2373,13 +2419,15 @@ window.__ModuleLoader__.load({
       const globalDotState = quickDotState(draft.mode, status, '', route.online)
       const globalStateText = !route.online
         ? t('statusBadgeOffline')
-        : status && status.route !== 'direct' && status.proxyReachable === false
-          ? t('statusBadgeUnreachable')
-          : globalDotState === 'active'
-            ? t('statusBadgeActive')
-            : globalDotState === 'error'
-              ? t('statusBadgeError')
-              : t('statusBadgeDirect')
+        : status && status.fallbackActive
+          ? t('statusBadgeFallback')
+          : status && status.route !== 'direct' && status.proxyReachable === false
+            ? t('statusBadgeUnreachable')
+            : globalDotState === 'active'
+              ? t('statusBadgeActive')
+              : globalDotState === 'error'
+                ? t('statusBadgeError')
+                : t('statusBadgeDirect')
       const activeOverrideCount = Object.values(provDrafts).filter((e) => e.mode !== 'inherit').length
       const telemetryPrimary = !route.online
         ? t('networkOffline')
@@ -2387,20 +2435,30 @@ window.__ModuleLoader__.load({
           ? t('loading')
           : !status
             ? t('statusUnavailable')
-            : status.mode === 'direct' && status.code === 'direct'
-              ? t('directSummary')
-              : [
+            : status.fallbackActive
+              ? [
                   status.source && status.source !== 'none' ? label(t, 'source', status.source) : (t(status.mode) || status.mode),
-                  status.code !== 'applied' ? label(t, 'code', status.code) : '',
-                  status.route !== 'direct' && status.proxyReachable === false
-                    ? t('proxyUnreachable')
-                    : status.route !== 'direct' && status.proxyDegraded
-                      ? (label(t, 'test', status.proxyDegraded.code) || t('testFailed'))
-                      : '',
+                  t('fallbackActiveNotice'),
                 ].filter(Boolean).join(' · ')
+              : status.mode === 'direct' && status.code === 'direct'
+                ? t('directSummary')
+                : status.mode === 'system' && status.code === 'system-unavailable'
+                  ? t('systemDirectSummary')
+                  : [
+                    status.source && status.source !== 'none' ? label(t, 'source', status.source) : (t(status.mode) || status.mode),
+                    status.code !== 'applied' ? label(t, 'code', status.code) : '',
+                    status.route !== 'direct' && status.proxyReachable === false
+                      ? t('proxyUnreachable')
+                      : status.route !== 'direct' && status.proxyDegraded
+                        ? (label(t, 'test', status.proxyDegraded.code) || t('testFailed'))
+                        : '',
+                  ].filter(Boolean).join(' · ')
+      const telemetryEndpointMuted = Boolean(!route.loading && status?.fallbackActive && status?.configuredEndpoint)
       const telemetryEndpoint = !route.loading && status && status.route !== 'direct'
         ? `${status.route === 'socks5' ? 'SOCKS5' : 'HTTP'} · ${shortProxyLabel(status.httpEndpoint || status.httpsEndpoint) || '—'}`
-        : ''
+        : telemetryEndpointMuted
+          ? `${status.configuredRoute === 'socks5' ? 'SOCKS5' : 'HTTP'} · ${shortProxyLabel(status.configuredEndpoint) || '—'}`
+          : ''
       const activeNoProxyList = !route.loading && status && status.route !== 'direct'
         ? (Array.isArray(status.noProxy) ? status.noProxy : splitRules(draft.noProxy))
         : []
@@ -2487,7 +2545,7 @@ window.__ModuleLoader__.load({
             h('div', { className: 'dshp-statusMain' },
               h('span', { className: 'dshp-dot', 'data-state': globalDotState }),
               h('span', { className: 'dshp-telemetryMain' }, telemetryPrimary),
-              telemetryEndpoint && h('span', { className: 'dshp-monoPill' }, telemetryEndpoint),
+              telemetryEndpoint && h('span', { className: `dshp-monoPill${telemetryEndpointMuted ? ' dshp-monoPillMuted' : ''}` }, telemetryEndpoint),
               !route.loading && status && status.route !== 'direct' && (canExpandBypass
                 ? h('button', {
                   type: 'button',
@@ -2674,10 +2732,17 @@ window.__ModuleLoader__.load({
               checkbox(draft.bypassLan, !writable || saving, (event) => {
                 toggleFlag('bypassLan', event.target.checked)
               }, t('bypassLan'), t('bypassLanTitle'))),
-            draft.mode !== 'direct' && h('div', { className: 'dshp-optRow' },
-              checkbox(draft.exportEnv, !writable || saving, (event) => {
+            (draft.mode !== 'direct' || activeOverrideCount > 0) && h('div', { className: 'dshp-optRow' },
+              checkbox(draft.fallbackDirect, !writable || saving, (event) => {
+                toggleFlag('fallbackDirect', event.target.checked)
+              }, t('fallbackDirect'), t('fallbackDirectTitle')),
+              draft.mode !== 'direct' && checkbox(draft.exportEnv, !writable || saving, (event) => {
                 toggleFlag('exportEnv', event.target.checked)
-              }, t('exportEnv')))),
+              }, t('exportEnv'))),
+            h('div', { className: 'dshp-optRow' },
+              checkbox(draft.agentTools, !writable || saving, (event) => {
+                toggleFlag('agentTools', event.target.checked)
+              }, t('agentTools'), t('agentToolsTitle')))),
 
           rangesOpen && h('div', { className: 'dshp-rangePanel' },
             renderRangeEditor('loopback'),
@@ -2729,11 +2794,15 @@ window.__ModuleLoader__.load({
                     ? 'direct'
                     : !appliedProv
                       ? 'warn'
-                      : appliedProv.reachable === false
-                        ? 'error'
-                        : appliedProv.code === 'applied' || appliedProv.code === 'direct'
-                          ? 'active'
-                          : 'error'
+                      : appliedProv.fallbackActive
+                        ? 'warn'
+                        : appliedProv.reachable === false
+                          ? 'error'
+                          : appliedProv.code === 'applied' || appliedProv.code === 'direct'
+                            ? 'active'
+                            : appliedProv.code === 'system-unavailable'
+                              ? 'direct'
+                              : 'error'
                 const baseRowStatus = entry.mode !== 'inherit'
                   ? (providerStatusSummary(t, appliedProv) || t('providerPendingUrl'))
                   : `${t('providerInherit')} · ${t(draft.mode)}`
@@ -3185,7 +3254,7 @@ window.__ModuleLoader__.load({
               h('span', { className: 'dshp-menuTitle' }, t('quickLabel')),
               overrideCount > 0 && h('span', { className: 'dshp-rangeBadge' }, `${overrideCount} ${t('quickOverrides')}`)),
             h('div', {
-              className: `dshp-menuStatus${menuStatus.isError ? ' dshp-menuStatusErr' : ''}`,
+              className: `dshp-menuStatus${menuStatus.isError ? ' dshp-menuStatusErr' : (menuStatus.isWarn ? ' dshp-menuStatusWarn' : '')}`,
             },
               h('span', { className: 'dshp-dot', 'data-state': dotState === 'restart' ? 'warn' : dotState }),
               h('span', null, menuStatus.text))),

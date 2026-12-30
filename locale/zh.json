@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "网络代理",
-    "description": "让 Harness 进程内的出站请求经 HTTP(S) 或 SOCKS5 代理发出，支持全局路由与按模型供应商单独覆盖（供应商优先于全局），保存即生效、无需重启。支持直连、跟随系统（Windows 注册表、macOS scutil、Linux GNOME/KDE 或环境变量）与手动代理，提供可自定义的回环与局域网 CIDR 绕过、常用代理预设、真实出口地区/IP 检测、供应商自定义测试地址与侧栏快捷开关。"
+    "description": "让 Harness 进程内的出站请求（含 web_fetch 与子进程）经 HTTP(S) 或 SOCKS5 代理发出，支持全局路由与按模型供应商单独覆盖、代理不可达自动回退直连与自动恢复、真实出口地区/IP 检测、Agent 对话内状态感知与 proxy_status/proxy_test/proxy_set 工具、/proxy 斜杠命令及侧栏快捷开关，保存即生效。"
   }
 }
