@@ -18,7 +18,7 @@ import {
   createAgentProxyController,
   formatRuntimeProxyContext,
 } from './lib/agent-surface.js'
-import { DEFAULT_TEST_URL, PROVIDER_MODES, PROXY_MODES, ROUTING_POLICIES, createEngine, readSection } from './lib/proxy-core.js'
+import { DEFAULT_TEST_URL, PROVIDER_MODES, PROXY_MODES, ROUTING_POLICIES, createEngine, normalizeProbeUrl, readSection } from './lib/proxy-core.js'
 
 export { createAgentProxyController, formatRuntimeProxyContext, readSection }
 
@@ -164,19 +164,12 @@ function collectAvailableProviders(llm) {
   return [...byId.values()]
 }
 
-/** Parse an http(s) URL and return its normalized href (auto-prefixing https:// for bare hosts), or null. */
-function parseProbeUrl(raw) {
-  let text = typeof raw === 'string' ? raw.trim() : ''
-  if (!text) return null
-  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(text)) text = `https://${text}`
-  try {
-    const parsed = new URL(text)
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
-    if (!parsed.hostname) return null
-    return parsed.href
-  } catch {
-    return null
-  }
+/** Parse an http(s) URL (auto-prefixing http:// for local/LAN/custom-range hosts and https:// for public hosts), or null. */
+function parseProbeUrl(raw, sec = null) {
+  return normalizeProbeUrl(raw, sec ? {
+    loopbackRules: sec.loopbackRules,
+    lanRules: sec.lanRules,
+  } : undefined)
 }
 
 /** Parse an http(s) URL and return its origin, or null if unusable. */
@@ -237,8 +230,8 @@ function buildProbeLookup(llm, settings) {
  * 4. Adapter's `defaultBaseURL` or well-known official provider origin (`default`)
  * 5. Built-in connectivity fallback (`fallback`: gstatic generate_204)
  */
-function resolveProviderProbeTarget(llm, settings, providerId, customTestUrl = '', lookup = null) {
-  const custom = parseProbeUrl(customTestUrl)
+function resolveProviderProbeTarget(llm, settings, providerId, customTestUrl = '', lookup = null, sec = null) {
+  const custom = parseProbeUrl(customTestUrl, sec)
   if (custom) return { url: custom, source: 'custom' }
 
   if (providerId) {
@@ -279,7 +272,7 @@ function resolveProviderProbeTarget(llm, settings, providerId, customTestUrl = '
 }
 
 /** Collect resolved probe targets for all discovered and user-configured providers in a single settings pass. */
-function collectProbeTargets(llm, settings, availableProviders, configuredProviders) {
+function collectProbeTargets(llm, settings, availableProviders, configuredProviders, sec = null) {
   const ids = new Set()
   for (const entry of availableProviders ?? []) {
     if (entry?.id) ids.add(entry.id)
@@ -291,7 +284,7 @@ function collectProbeTargets(llm, settings, availableProviders, configuredProvid
   const targets = {}
   for (const id of ids) {
     const customTestUrl = configuredProviders?.[id]?.testUrl ?? ''
-    targets[id] = resolveProviderProbeTarget(llm, settings, id, customTestUrl, lookup)
+    targets[id] = resolveProviderProbeTarget(llm, settings, id, customTestUrl, lookup, sec)
   }
   return targets
 }
@@ -299,7 +292,7 @@ function collectProbeTargets(llm, settings, availableProviders, configuredProvid
 /** Attach compact exit-IP metadata (or explicit exit failure) to a connectivity probe result. */
 function attachExitInfo(connResult, exitResult, exitRequested = false) {
   if (!connResult) return connResult
-  if (connResult.bypassed || connResult.code === 'refused' || connResult.code === 'proxy-auth') {
+  if (connResult.code === 'refused' || connResult.code === 'proxy-auth') {
     return connResult
   }
   if (exitResult?.ok) {
@@ -635,23 +628,48 @@ export function apply(ctx, config) {
         const mode = typeof body?.mode === 'string' ? body.mode.trim() : ''
 
         if (mode === 'exit-ip') {
+          const reqVia = body?.via === 'direct' || body?.via === 'proxy' ? body.via : ''
+          let resolvedVia = reqVia || 'auto'
+          if (!reqVia) {
+            const rawUrl = typeof body?.url === 'string' ? body.url.trim() : ''
+            let diagUrl = rawUrl
+            if (!diagUrl) {
+              if (provider) {
+                const savedTestUrl = section().providers?.[provider]?.testUrl ?? ''
+                diagUrl = providerMetaCache?.probeTargets?.[provider]?.url
+                  ?? resolveProviderProbeTarget(llmService, settingsService, provider, savedTestUrl).url
+              } else {
+                diagUrl = DEFAULT_TEST_URL
+              }
+            }
+            const diag = diagUrl ? engine.diagnoseUrl(diagUrl, provider || undefined) : null
+            if (diag?.ok) {
+              if (diag.decision === 'loopback' || diag.decision === 'lan') {
+                return Response.json(
+                  { ok: false, skipped: true, code: 'local-target' },
+                  { headers: { 'cache-control': 'no-store' } },
+                )
+              }
+              resolvedVia = diag.effectiveRoute === 'direct' ? 'direct' : 'proxy'
+            }
+          }
           const result = await engine.probeExitInfo({
             provider: provider || undefined,
+            via: resolvedVia,
             force: Boolean(body?.force),
           })
           return Response.json(result, { headers: { 'cache-control': 'no-store' } })
         }
 
+        const currentSection = section()
         const rawRequestedUrl = typeof body?.url === 'string' ? body.url.trim() : ''
-        const requestedUrl = rawRequestedUrl ? parseProbeUrl(rawRequestedUrl) : null
+        const requestedUrl = rawRequestedUrl ? parseProbeUrl(rawRequestedUrl, currentSection) : null
         if (rawRequestedUrl && !requestedUrl) {
           return Response.json(
             { ok: false, code: 'invalid-url', error: 'Invalid http(s) test URL' },
             { status: 400, headers: { 'cache-control': 'no-store' } },
           )
         }
-
-        const currentSection = section()
         const includeExit = body?.includeExit !== undefined
           ? Boolean(body.includeExit)
           : currentSection.detectExitIp !== false
@@ -660,15 +678,30 @@ export function apply(ctx, config) {
           if (!includeExit) {
             return engine.testConnection(connOptions)
           }
+          const diagTarget = connOptions?.url || DEFAULT_TEST_URL
+          const diag = engine.diagnoseUrl(diagTarget, exitProvider || undefined)
+          if (diag?.ok && (diag.decision === 'loopback' || diag.decision === 'lan')) {
+            return engine.testConnection(connOptions)
+          }
+          const expectedVia = diag?.ok ? (diag.effectiveRoute === 'direct' ? 'direct' : 'proxy') : 'auto'
           const exitAbort = new AbortController()
           const exitPromise = engine.probeExitInfo({
             provider: exitProvider || undefined,
+            via: expectedVia,
             signal: exitAbort.signal,
           }).catch(() => null)
           const connResult = await engine.testConnection(connOptions)
-          if (!connResult.ok || connResult.bypassed) {
+          if (!connResult.ok) {
             exitAbort.abort()
             return connResult
+          }
+          if (connResult.route === 'direct' && expectedVia === 'proxy') {
+            exitAbort.abort()
+            const directExit = await engine.probeExitInfo({
+              provider: exitProvider || undefined,
+              via: 'direct',
+            }).catch(() => null)
+            return attachExitInfo(connResult, directExit, true)
           }
           const exitResult = await exitPromise
           return attachExitInfo(connResult, exitResult, true)

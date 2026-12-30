@@ -13,7 +13,7 @@ window.__ModuleLoader__.load({
     const h = React.createElement
     const memo = typeof React.memo === 'function' ? React.memo : (comp) => comp
     const NS = 'dsh-proxy'
-    const CLIENT_VERSION = '0.5.0'
+    const CLIENT_VERSION = '0.5.1'
     const STATUS_PATH = 'api/dsh-proxy/status'
     const TEST_PATH = 'api/dsh-proxy/test'
     const DIAGNOSE_PATH = 'api/dsh-proxy/diagnose'
@@ -66,15 +66,17 @@ window.__ModuleLoader__.load({
         proxyHostsHint: '每行一个，未命中的请求全部直连',
         proxyHostsPlaceholder: 'api.openai.com\n.anthropic.com\n*.github.com',
         proxyHostsEmptyHint: '当前代理名单为空，所有全局请求均保持直连。',
-        exportEnv: '让之后启动的子进程也使用代理',
+        exportEnv: '子进程继承代理',
+        exportEnvTitle: '将全局代理作为 HTTP(S)_PROXY / NO_PROXY 导出给之后启动的子进程（仅默认走代理模式生效）',
         exportEnvOnlyTitle: '「仅指定域名走代理」仅作用于本进程，操作系统环境变量不支持白名单规则',
-        fallbackDirect: '手动/残留端口离线时回退直连',
+        fallbackDirect: '端口离线回退直连',
         fallbackDirectTitle: '勾选：手动代理或系统代理残留端口离线/拒绝连接时自动回退直连，端口恢复后约 2 秒切回。取消勾选：严格代理模式（Fail-Closed），端口不可达时直接阻断报错，绝不泄漏本机直连 IP',
         fallbackStrictHint: '已关闭自动回退（严格代理模式）：代理端口离线时将直接阻断请求，不回退直连。注：跟随系统模式下若代理软件退出时关闭了系统代理开关，系统本身即为直连；单独设为「直连」的供应商仍保持直连。',
-        agentTools: '允许 Agent 感知状态与操作代理工具',
+        agentTools: 'Agent 代理工具',
         agentToolsTitle: '在对话上下文同步当前代理状态，并向 Agent 提供 proxy_status / proxy_test / proxy_set 工具（用户始终可在聊天框使用 /proxy 命令）',
-        bypassLoopback: '本地回环始终直连',
-        bypassLan: '局域网地址始终直连',
+        bypassLoopback: '本地回环直连',
+        bypassLoopbackTitle: '本地回环地址（localhost、127.0.0.0/8、::1、0.0.0.0）始终直连',
+        bypassLan: '局域网直连',
         bypassLanTitle: '绕过 10.0.0.0/8、172.16.0.0/12、192.168.0.0/16、169.254.0.0/16、fc00::/7、fe80::/10 与 *.local',
         customizeRanges: '自定义范围',
         customizeRangesModified: '自定义范围（已改）',
@@ -278,15 +280,17 @@ window.__ModuleLoader__.load({
         proxyHostsHint: 'One per line; everything else goes direct',
         proxyHostsPlaceholder: 'api.openai.com\n.anthropic.com\n*.github.com',
         proxyHostsEmptyHint: 'Proxy list is empty — all global requests currently go direct.',
-        exportEnv: 'Also use the proxy for processes started later',
+        exportEnv: 'Child process env',
+        exportEnvTitle: 'Export global HTTP(S)_PROXY / NO_PROXY to child processes started later (bypass policy only)',
         exportEnvOnlyTitle: 'Allowlist mode applies in-process only; OS proxy env vars cannot express allowlists',
-        fallbackDirect: 'Fallback to direct on offline manual/stale port',
+        fallbackDirect: 'Offline port fallback',
         fallbackDirectTitle: 'Checked: auto-fall back to direct when a manual or stale system proxy port is offline, and resume within ~2s once it recovers. Unchecked: strict fail-closed mode — blocks proxied traffic instead of leaking direct IP',
         fallbackStrictHint: 'Strict proxy mode (fail-closed): requests fail instead of falling back when the proxy port is offline. Note: in Follow System mode, if quitting your proxy app turns off OS system proxy, OS routing itself becomes direct; providers overridden to Direct remain direct.',
-        agentTools: 'Allow Agent proxy awareness & tools',
+        agentTools: 'Agent proxy tools',
         agentToolsTitle: 'Share live proxy status in conversation runtime context and expose proxy_status / proxy_test / proxy_set tools (/proxy slash command is always available)',
-        bypassLoopback: 'Always keep loopback direct',
-        bypassLan: 'Always keep LAN addresses direct',
+        bypassLoopback: 'Loopback direct',
+        bypassLoopbackTitle: 'Always keep loopback hosts (localhost, 127.0.0.0/8, ::1, 0.0.0.0) direct',
+        bypassLan: 'LAN direct',
         bypassLanTitle: 'Bypass 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, fc00::/7, fe80::/10, and *.local',
         customizeRanges: 'Customize ranges',
         customizeRangesModified: 'Customize ranges (edited)',
@@ -531,8 +535,9 @@ window.__ModuleLoader__.load({
 .dshp-testBarLeft{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap}
 .dshp-testBarRight{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
 .dshp-subHead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.dshp-optList{display:flex;flex-direction:column;gap:9px}
+.dshp-optList{display:flex;flex-direction:column;gap:8px}
 .dshp-optRow{display:flex;align-items:center;gap:10px 20px;flex-wrap:wrap}
+.dshp-optGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px}
 .dshp-badge{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:500;line-height:17px;background:var(--dshp-fill-control);color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
 .dshp-badge[data-state="active"]{background:color-mix(in srgb,var(--dsw-alias-state-success-primary,#16a34a) 11%,transparent);color:var(--dsw-alias-state-success-primary,#16a34a)}
 .dshp-badge[data-state="error"]{background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#dc2626) 11%,transparent);color:var(--dsw-alias-state-error-primary,#dc2626)}
@@ -764,11 +769,79 @@ window.__ModuleLoader__.load({
       return out
     }
 
-    /** Validate an optional http(s) probe URL (bare host auto-prefixed as https://). */
-    function normalizeClientProbeUrl(raw) {
+    /** Lightweight client-side check for local/LAN hosts (built-in + user-configured loopback/LAN rules). */
+    function isClientLocalOrLanHost(hostname, port = null, customRules = []) {
+      const host = String(hostname ?? '').toLowerCase().replace(/^\[(.+)\]$/, '$1')
+      if (!host) return false
+      if (host === 'localhost' || host.endsWith('.localhost') || host === '::1' || host === '0.0.0.0') return true
+      if (!host.includes('.') && !host.includes(':')) return true
+      if (host.endsWith('.local') || host.endsWith('.lan')) return true
+      const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
+      if (ipv4) {
+        const a = Number(ipv4[1])
+        const b = Number(ipv4[2])
+        if (a === 127 || a === 10) return true
+        if (a === 172 && b >= 16 && b <= 31) return true
+        if (a === 192 && b === 168) return true
+        if (a === 169 && b === 254) return true
+      }
+      if (host.includes(':')) {
+        const head = host.split(':')[0]
+        if (/^f[cd][0-9a-f]{2}$/.test(head) || /^fe[89ab][0-9a-f]$/.test(head)) return true
+      }
+      for (const rawRule of customRules ?? []) {
+        let rule = String(rawRule ?? '').trim().toLowerCase()
+        if (!rule) continue
+        let rulePort = null
+        const portIdx = rule.lastIndexOf(':')
+        if (portIdx > 0 && !rule.endsWith(']') && /^\d+$/.test(rule.slice(portIdx + 1))) {
+          const maybeHost = rule.slice(0, portIdx)
+          if (!maybeHost.includes(':') || (maybeHost.startsWith('[') && maybeHost.endsWith(']'))) {
+            rulePort = Number(rule.slice(portIdx + 1))
+            rule = maybeHost.replace(/^\[(.+)\]$/, '$1')
+          }
+        }
+        if (rulePort !== null && port !== null && rulePort !== port) continue
+        if (rule.includes('/')) {
+          const [net, bitsStr] = rule.split('/')
+          const bits = Number(bitsStr)
+          const netM = net.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
+          if (ipv4 && netM && Number.isInteger(bits) && bits >= 0 && bits <= 32) {
+            const toInt = (m) => (((Number(m[1]) << 24) >>> 0) | (Number(m[2]) << 16) | (Number(m[3]) << 8) | Number(m[4])) >>> 0
+            const mask = bits === 0 ? 0 : (~0 << (32 - bits)) >>> 0
+            if ((toInt(ipv4) & mask) === (toInt(netM) & mask)) return true
+          }
+          continue
+        }
+        if (rule.startsWith('*.')) {
+          const suffix = rule.slice(1)
+          if (host.endsWith(suffix) && host.length > suffix.length) return true
+        } else if (rule.startsWith('.')) {
+          if (host === rule.slice(1) || host.endsWith(rule)) return true
+        } else if (rule.endsWith('.*')) {
+          if (host.startsWith(rule.slice(0, -1))) return true
+        } else if (host === rule) {
+          return true
+        }
+      }
+      return false
+    }
+
+    /** Validate an optional http(s) probe URL (bare local/LAN hosts auto-prefixed as http://, public hosts as https://). */
+    function normalizeClientProbeUrl(raw, localRules = []) {
       let text = String(raw ?? '').trim()
       if (!text) return ''
-      if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(text)) text = `https://${text}`
+      if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(text)) {
+        let scheme = 'https://'
+        try {
+          const probe = new URL(`https://${text}`)
+          const portNum = probe.port ? Number(probe.port) : null
+          if (isClientLocalOrLanHost(probe.hostname, portNum, localRules)) scheme = 'http://'
+        } catch {
+          // Fall through to validation below.
+        }
+        text = `${scheme}${text}`
+      }
       try {
         const parsed = new URL(text)
         if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname) return null
@@ -1688,6 +1761,7 @@ window.__ModuleLoader__.load({
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({
               mode: 'exit-ip',
+              url: target,
               ...(prov ? { provider: prov } : {}),
             }),
             signal: exitAbort.signal,
@@ -1715,7 +1789,7 @@ window.__ModuleLoader__.load({
             exitAbort?.abort()
             return
           }
-          const attachExitLater = Boolean(wantExit && resolved.ok && !resolved.bypassed)
+          const attachExitLater = Boolean(wantExit && resolved.ok)
           setDiagResult(attachExitLater ? { ...resolved, exitLoading: true } : resolved)
           void fetchRequestLogs()
           if (!resolved.ok && (resolved.code === 'refused' || resolved.code === 'reset')) {
@@ -1728,6 +1802,9 @@ window.__ModuleLoader__.load({
               if (probeSeqRef.current.customUrl !== seq) return
               setDiagResult((current) => {
                 if (!current) return current
+                if (exitRes?.skipped) {
+                  return { ...current, exitLoading: false, exitError: null }
+                }
                 if (exitRes?.ok) {
                   return {
                     ...current,
@@ -1865,6 +1942,7 @@ window.__ModuleLoader__.load({
             body: JSON.stringify({
               mode: 'exit-ip',
               ...(isProvider ? { provider: providerId } : {}),
+              ...(overrideUrl ? { url: overrideUrl } : {}),
             }),
             signal: exitAbort.signal,
           }).then((r) => r.json().catch(() => null)).catch(() => null)
@@ -1889,7 +1967,7 @@ window.__ModuleLoader__.load({
             ? result
             : { ok: false, code: 'http-error', status: response.status, error: `HTTP ${response.status}` }
 
-          const attachExitLater = Boolean(wantExit && resolved.ok && !resolved.bypassed)
+          const attachExitLater = Boolean(wantExit && resolved.ok)
           setTargetResult(attachExitLater ? { ...resolved, exitLoading: true } : resolved)
 
           if (!isProvider || (!resolved.ok && (resolved.code === 'refused' || resolved.code === 'reset'))) {
@@ -1903,6 +1981,9 @@ window.__ModuleLoader__.load({
               if (probeSeqRef.current[seqKey] !== seq) return
               setTargetResult((current) => {
                 if (!current) return current
+                if (exitRes?.skipped) {
+                  return { ...current, exitLoading: false, exitError: null }
+                }
                 if (exitRes?.ok) {
                   return {
                     ...current,
@@ -2365,7 +2446,8 @@ window.__ModuleLoader__.load({
           setProvErrors((before) => ({ ...before, [id]: t('invalid') }))
           return false
         }
-        const testUrl = current?.testUrl ? (normalizeClientProbeUrl(current.testUrl) ?? '') : ''
+        const localRules = [...(draft.loopbackRules || []), ...(draft.lanRules || [])]
+        const testUrl = current?.testUrl ? (normalizeClientProbeUrl(current.testUrl, localRules) ?? '') : ''
         const nextEntry = { mode: 'manual', proxy: url, testUrl }
         setProvDrafts((before) => ({ ...before, [id]: nextEntry }))
         setExpandedProvs((before) => {
@@ -2381,7 +2463,8 @@ window.__ModuleLoader__.load({
         if (saving) return false
         const current = provDrafts[id] ?? { mode: 'inherit', proxy: '', testUrl: '' }
         const raw = String(current.testUrl ?? '').trim()
-        const normalized = normalizeClientProbeUrl(raw)
+        const localRules = [...(draft.loopbackRules || []), ...(draft.lanRules || [])]
+        const normalized = normalizeClientProbeUrl(raw, localRules)
         if (raw && !normalized) {
           setProvErrors((before) => ({ ...before, [id]: t('test_invalid_url') }))
           return false
@@ -3121,15 +3204,14 @@ window.__ModuleLoader__.load({
           }, t('proxyHostsEmptyHint')),
 
           h('div', { className: 'dshp-optList' },
-            h('div', { className: 'dshp-optRow' },
+            h('div', { className: 'dshp-optGrid' },
               checkbox(draft.bypassLoopback, !writable || saving, (event) => {
                 toggleFlag('bypassLoopback', event.target.checked)
-              }, t('bypassLoopback')),
+              }, t('bypassLoopback'), t('bypassLoopbackTitle')),
               checkbox(draft.bypassLan, !writable || saving, (event) => {
                 toggleFlag('bypassLan', event.target.checked)
-              }, t('bypassLan'), t('bypassLanTitle'))),
-            (draft.mode !== 'direct' || activeOverrideCount > 0) && h('div', { className: 'dshp-optRow' },
-              checkbox(draft.fallbackDirect, !writable || saving, (event) => {
+              }, t('bypassLan'), t('bypassLanTitle')),
+              (draft.mode !== 'direct' || activeOverrideCount > 0) && checkbox(draft.fallbackDirect, !writable || saving, (event) => {
                 toggleFlag('fallbackDirect', event.target.checked)
               }, t('fallbackDirect'), t('fallbackDirectTitle')),
               draft.mode !== 'direct' && checkbox(
@@ -3139,15 +3221,14 @@ window.__ModuleLoader__.load({
                   toggleFlag('exportEnv', event.target.checked)
                 },
                 t('exportEnv'),
-                draft.routingPolicy === 'only' ? t('exportEnvOnlyTitle') : undefined,
-              )),
-            !draft.fallbackDirect && (draft.mode !== 'direct' || activeOverrideCount > 0) && h('div', {
-              className: 'dshp-strictNote',
-            }, t('fallbackStrictHint')),
-            h('div', { className: 'dshp-optRow' },
+                draft.routingPolicy === 'only' ? t('exportEnvOnlyTitle') : t('exportEnvTitle'),
+              ),
               checkbox(draft.agentTools, !writable || saving, (event) => {
                 toggleFlag('agentTools', event.target.checked)
-              }, t('agentTools'), t('agentToolsTitle')))),
+              }, t('agentTools'), t('agentToolsTitle'))),
+            !draft.fallbackDirect && (draft.mode !== 'direct' || activeOverrideCount > 0) && h('div', {
+              className: 'dshp-strictNote',
+            }, t('fallbackStrictHint'))),
 
           rangesOpen && h('div', { className: 'dshp-rangePanel' },
             renderRangeEditor('loopback'),
@@ -3802,7 +3883,7 @@ window.__ModuleLoader__.load({
           const resolved = result && typeof result === 'object'
             ? result
             : { ok: false, code: 'http-error', status: response.status, error: `HTTP ${response.status}` }
-          const attachExitLater = Boolean(wantExit && resolved.ok && !resolved.bypassed)
+          const attachExitLater = Boolean(wantExit && resolved.ok)
           if (menuTestSeqRef.current === seq) {
             setMenuTestResult(attachExitLater ? { ...resolved, exitLoading: true } : resolved)
           }
@@ -3814,6 +3895,9 @@ window.__ModuleLoader__.load({
               if (menuTestSeqRef.current !== seq) return
               setMenuTestResult((current) => {
                 if (!current) return current
+                if (exitRes?.skipped) {
+                  return { ...current, exitLoading: false, exitError: null }
+                }
                 if (exitRes?.ok) {
                   return {
                     ...current,
