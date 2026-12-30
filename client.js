@@ -261,6 +261,35 @@ window.__ModuleLoader__.load({
         logViaShort_system_direct: '直连 · 系统关',
         logViaShort_only_direct: '直连 · 未命中',
         logViaShort_direct_mode: '直连',
+        cmdSearchPlaceholder: '选择代理操作…',
+        cmdSearchEmpty: '无可用代理操作',
+        cmdSearchNoResults: '没有匹配的代理操作',
+        cmdGroupInspect: '状态与检测',
+        cmdGroupMode: '切换全局模式',
+        cmdGroupPolicy: '策略开关',
+        cmdOptStatus: '查看代理状态',
+        cmdOptStatusDetail: '显示当前模式、出口代理与绕过规则',
+        cmdOptTest: '测试代理连通性',
+        cmdOptTestDetail: '发起连通性检测并探测出口地区',
+        cmdOptLog: '查看最近路由日志',
+        cmdOptLogDetail: '列出最近的出站 HTTP(S) 请求路由',
+        cmdOptDirect: '切换为直连',
+        cmdOptDirectDetail: '关闭全局代理，所有流量直连',
+        cmdOptSystem: '切换为跟随系统',
+        cmdOptSystemDetail: '自动跟随操作系统代理设置',
+        cmdOptManual: '切换为手动代理',
+        cmdOptManualNeedUrl: '需先在设置中填写有效代理地址',
+        cmdOptFallbackOn: '开启端口离线回退直连',
+        cmdOptFallbackOff: '关闭端口离线回退直连（严格模式）',
+        cmdOptFallbackOnDetail: '代理离线时自动回退直连，恢复后切回',
+        cmdOptFallbackOffDetail: '代理离线时直接阻断请求，不泄漏直连 IP',
+        cmdToastEmptyTag: '新对话',
+        cmdToastStreamingTag: '输出中',
+        cmdToastExpand: '展开详情',
+        cmdToastCollapse: '收起详情',
+        cmdToastClose: '关闭',
+        cmdToastOk: '执行完成',
+        cmdToastErr: '执行失败',
       },
       en: {
         title: 'Network proxy',
@@ -475,11 +504,40 @@ window.__ModuleLoader__.load({
         logViaShort_system_direct: 'Direct · OS off',
         logViaShort_only_direct: 'Direct · Unlisted',
         logViaShort_direct_mode: 'Direct',
+        cmdSearchPlaceholder: 'Choose proxy action…',
+        cmdSearchEmpty: 'No proxy actions available',
+        cmdSearchNoResults: 'No matching proxy actions',
+        cmdGroupInspect: 'Status & Probe',
+        cmdGroupMode: 'Global Proxy Mode',
+        cmdGroupPolicy: 'Policy',
+        cmdOptStatus: 'Inspect proxy status',
+        cmdOptStatusDetail: 'Show active mode, proxy URL, and bypass rules',
+        cmdOptTest: 'Test proxy connectivity',
+        cmdOptTestDetail: 'Probe connectivity and exit IP region',
+        cmdOptLog: 'View recent route log',
+        cmdOptLogDetail: 'Show recent outbound HTTP(S) request routes',
+        cmdOptDirect: 'Switch to Direct',
+        cmdOptDirectDetail: 'Disable global proxy and connect directly',
+        cmdOptSystem: 'Switch to Follow system',
+        cmdOptSystemDetail: 'Follow OS proxy settings automatically',
+        cmdOptManual: 'Switch to Manual proxy',
+        cmdOptManualNeedUrl: 'Configure a valid proxy URL in Settings first',
+        cmdOptFallbackOn: 'Enable offline direct fallback',
+        cmdOptFallbackOff: 'Disable offline fallback (fail-closed)',
+        cmdOptFallbackOnDetail: 'Fall back to direct when proxy is unreachable',
+        cmdOptFallbackOffDetail: 'Block requests when proxy is unreachable',
+        cmdToastEmptyTag: 'New chat',
+        cmdToastStreamingTag: 'Streaming',
+        cmdToastExpand: 'Show details',
+        cmdToastCollapse: 'Hide details',
+        cmdToastClose: 'Close',
+        cmdToastOk: 'Done',
+        cmdToastErr: 'Failed',
       },
     }
 
     const CSS = `
-.dshp-row,.dshp-menu,.dshp-ddMenu{
+.dshp-row,.dshp-menu,.dshp-ddMenu,.dshp-cmdToast{
   --dshp-font-sans:var(--dsw-font-family,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",sans-serif);
   --dshp-font-mono:var(--ds-font-family-code,ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,"Liberation Mono",monospace);
   --dshp-fill-subtle:color-mix(in srgb,var(--dsw-alias-label-primary) 4.2%,transparent);
@@ -497,7 +555,7 @@ window.__ModuleLoader__.load({
   --dshp-input-focus-bg:var(--dsw-alias-bg-overlay);
   font-family:var(--dshp-font-sans);
 }
-[data-ds-dark-theme] .dshp-row,[data-ds-dark-theme] .dshp-menu,[data-ds-dark-theme] .dshp-ddMenu,.dark .dshp-row,.dark .dshp-menu,.dark .dshp-ddMenu{
+[data-ds-dark-theme] .dshp-row,[data-ds-dark-theme] .dshp-menu,[data-ds-dark-theme] .dshp-ddMenu,[data-ds-dark-theme] .dshp-cmdToast,.dark .dshp-row,.dark .dshp-menu,.dark .dshp-ddMenu,.dark .dshp-cmdToast{
   --dshp-fill-subtle:rgb(255 255 255 / 4%);
   --dshp-fill-control:rgb(255 255 255 / 7.5%);
   --dshp-fill-hover:rgb(255 255 255 / 12%);
@@ -748,6 +806,18 @@ window.__ModuleLoader__.load({
 .dshp-logMeta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-left:13px;font-variant-numeric:tabular-nums}
 .dshp-logTime{font-family:var(--dshp-font-mono);font-size:11px;line-height:17px;color:var(--dsw-alias-label-secondary);opacity:.78;flex:none;margin-left:auto;padding-left:6px;font-variant-numeric:tabular-nums}
 .dshp-strictNote{font-size:12px;line-height:18px;color:var(--dsw-alias-state-warn-primary,#b45309);padding:7px 10px;border-radius:9px;background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 9%,transparent)}
+.dshp-cmdToast{position:fixed;right:20px;bottom:88px;z-index:1000;width:min(440px,calc(100vw - 32px));padding:11px 13px;border-radius:14px;border:1px solid var(--dshp-frost-border);background:var(--dshp-frost-bg);backdrop-filter:blur(28px) saturate(180%);-webkit-backdrop-filter:blur(28px) saturate(180%);box-shadow:var(--dshp-frost-shadow);color:var(--dsw-alias-label-primary);display:flex;flex-direction:column;gap:8px;font-size:13px;line-height:19px}
+.dshp-cmdToastHead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dshp-cmdToastLeft{display:inline-flex;align-items:center;gap:7px;min-width:0}
+.dshp-cmdToastCmd{font-family:var(--dshp-font-mono);font-size:12px;font-weight:600;line-height:17px;color:var(--dsw-alias-label-primary)}
+.dshp-cmdToastTag{font-size:11px;line-height:15px;padding:1px 6px;border-radius:6px;background:var(--dshp-fill-control);color:var(--dsw-alias-label-secondary);white-space:nowrap}
+.dshp-cmdToastClose{border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:16px;line-height:16px;padding:2px 5px;border-radius:6px;cursor:pointer}
+.dshp-cmdToastClose:hover{background:var(--dshp-fill-hover);color:var(--dsw-alias-label-primary)}
+.dshp-cmdToastSummary{font-size:13px;line-height:19px;color:var(--dsw-alias-label-primary);word-break:break-word;white-space:pre-wrap}
+.dshp-cmdToastErr .dshp-cmdToastSummary{color:var(--dsw-alias-state-error-primary)}
+.dshp-cmdToastToggle{align-self:flex-start;border:1px solid var(--dshp-hairline);background:var(--dshp-fill-control);color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:16px;padding:3px 9px;border-radius:8px;cursor:pointer;transition:background-color .14s ease,color .14s ease}
+.dshp-cmdToastToggle:hover{background:var(--dshp-fill-hover);color:var(--dsw-alias-label-primary)}
+.dshp-cmdToastBody{margin:0;padding:8px 10px;border-radius:9px;border:1px solid var(--dshp-hairline);background:var(--dshp-glass-bg);font-family:var(--dshp-font-mono);font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);max-height:240px;overflow:auto;white-space:pre-wrap;word-break:break-word}
 `
 
     /** Normalize a raw providers dict from config snapshot. */
@@ -4083,6 +4153,267 @@ window.__ModuleLoader__.load({
         locale: 'settings.dshProxy',
         inject: () => ({ scope, t }),
       }, ProxyQuick))
+
+      // Floating fallback card for `/proxy` when DSH's Chat view suppresses or folds
+      // command cards (empty new conversation where `chatViewDefinition.isActive`
+      // excludes `command` nodes, or mid-turn streaming where commands fold into the
+      // active turn's process group).
+      let toastEl = null
+      let toastTimer = null
+      let toastHovered = false
+      let toastExpanded = false
+
+      const clearToastTimer = () => {
+        if (toastTimer !== null) {
+          window.clearTimeout(toastTimer)
+          toastTimer = null
+        }
+      }
+
+      const dismissCommandToast = () => {
+        clearToastTimer()
+        if (toastEl) {
+          toastEl.remove()
+          toastEl = null
+        }
+        toastHovered = false
+        toastExpanded = false
+      }
+
+      const scheduleToastDismiss = () => {
+        clearToastTimer()
+        if (toastHovered || toastExpanded) return
+        toastTimer = window.setTimeout(() => {
+          dismissCommandToast()
+        }, 9000)
+      }
+
+      const showCommandToast = (result, reason) => {
+        if (typeof document === 'undefined' || !document.body) return
+        dismissCommandToast()
+        const isError = result?.kind === 'error'
+        const rawText = String(result?.text ?? '').trim()
+        const lines = rawText ? rawText.split(/\r?\n/) : []
+        const summaryLine = lines[0] || (isError ? t('cmdToastErr') : t('cmdToastOk'))
+        const detailText = lines.length > 1 ? lines.slice(1).join('\n').trim() : ''
+
+        const el = document.createElement('div')
+        el.className = `dshp-cmdToast${isError ? ' dshp-cmdToastErr' : ''}`
+        el.setAttribute('role', isError ? 'alert' : 'status')
+
+        const head = document.createElement('div')
+        head.className = 'dshp-cmdToastHead'
+
+        const left = document.createElement('div')
+        left.className = 'dshp-cmdToastLeft'
+
+        const dot = document.createElement('span')
+        dot.className = 'dshp-dot'
+        dot.setAttribute('data-state', isError ? 'error' : 'active')
+        left.appendChild(dot)
+
+        const cmdLabel = document.createElement('span')
+        cmdLabel.className = 'dshp-cmdToastCmd'
+        cmdLabel.textContent = '/proxy'
+        left.appendChild(cmdLabel)
+
+        if (reason === 'empty' || reason === 'streaming') {
+          const tag = document.createElement('span')
+          tag.className = 'dshp-cmdToastTag'
+          tag.textContent = reason === 'streaming' ? t('cmdToastStreamingTag') : t('cmdToastEmptyTag')
+          left.appendChild(tag)
+        }
+
+        const closeBtn = document.createElement('button')
+        closeBtn.type = 'button'
+        closeBtn.className = 'dshp-cmdToastClose'
+        closeBtn.setAttribute('aria-label', t('cmdToastClose'))
+        closeBtn.title = t('cmdToastClose')
+        closeBtn.textContent = '×'
+        closeBtn.addEventListener('click', dismissCommandToast)
+
+        head.appendChild(left)
+        head.appendChild(closeBtn)
+        el.appendChild(head)
+
+        const summary = document.createElement('div')
+        summary.className = 'dshp-cmdToastSummary'
+        summary.textContent = summaryLine
+        el.appendChild(summary)
+
+        if (detailText) {
+          const body = document.createElement('pre')
+          body.className = 'dshp-cmdToastBody'
+          body.textContent = detailText
+          body.style.display = 'none'
+
+          const toggleBtn = document.createElement('button')
+          toggleBtn.type = 'button'
+          toggleBtn.className = 'dshp-cmdToastToggle'
+          toggleBtn.textContent = t('cmdToastExpand')
+          toggleBtn.addEventListener('click', () => {
+            toastExpanded = !toastExpanded
+            body.style.display = toastExpanded ? 'block' : 'none'
+            toggleBtn.textContent = toastExpanded ? t('cmdToastCollapse') : t('cmdToastExpand')
+            if (toastExpanded) clearToastTimer()
+            else scheduleToastDismiss()
+          })
+
+          el.appendChild(toggleBtn)
+          el.appendChild(body)
+        }
+
+        el.addEventListener('mouseenter', () => {
+          toastHovered = true
+          clearToastTimer()
+        })
+        el.addEventListener('mouseleave', () => {
+          toastHovered = false
+          scheduleToastDismiss()
+        })
+
+        document.body.appendChild(el)
+        toastEl = el
+        scheduleToastDismiss()
+      }
+
+      const detectCommandFeedbackReason = (sessionId) => {
+        try {
+          const sessions = ctx.get?.('sessions')
+          const binding = sessions?.binding?.(sessionId)
+          const snap = binding?.session?.getSnapshot?.()
+          if (snap?.running === true) return 'streaming'
+        } catch {}
+        try {
+          const uiConv = ctx.get?.('uiConversation')
+          const convBinding = uiConv?.binding?.(sessionId) ?? uiConv?.for?.(sessionId)
+          const convSnap = convBinding?.snapshot?.getSnapshot?.()
+          const targets = convSnap?.activeTargets
+          if (targets && typeof targets.has === 'function') {
+            if (!targets.has('chat')) return 'empty'
+            return null
+          }
+        } catch {}
+        try {
+          if (typeof document !== 'undefined' && !document.querySelector('[data-conversation-scroll]')) {
+            return 'empty'
+          }
+        } catch {}
+        return null
+      }
+
+      const handleProxyCommandResult = (sessionId, result) => {
+        if (!result || typeof result !== 'object') return
+        const reason = detectCommandFeedbackReason(sessionId)
+        if (reason !== null || result.kind === 'error') {
+          showCommandToast(result, reason)
+        }
+        void routeStore.refresh(false, true)
+      }
+
+      ctx.effect(() => {
+        const disposeListener = ctx.on('command/executed', (sessionId, name, result) => {
+          if (name !== 'proxy') return
+          handleProxyCommandResult(sessionId, result)
+        })
+        return () => {
+          disposeListener?.()
+          dismissCommandToast()
+        }
+      }, 'dsh-proxy: /proxy fallback toast')
+
+      // Native `/proxy` bare-invocation quick picker via `commandUi.decorate` (DSH 0.4+).
+      // Typing `/proxy <args>` still goes straight to the Host command handler.
+      ctx.inject(['commandUi', 'remote', 'remote:commands'], (cmdUiCtx) => {
+        const commandUi = cmdUiCtx.commandUi
+        const remoteCommands = cmdUiCtx.remote?.commands
+        if (typeof commandUi?.decorate !== 'function') return
+        cmdUiCtx.effect(() => commandUi.decorate({
+          name: 'proxy',
+          available: () => true,
+          ui: {
+            kind: 'popupSelect',
+            searchLabels: () => ({
+              placeholder: t('cmdSearchPlaceholder'),
+              empty: t('cmdSearchEmpty'),
+              noResults: t('cmdSearchNoResults'),
+            }),
+            options: async () => {
+              const cfg = fromSnapshot(scope.getSnapshot())
+              const hasManual = proxyValid(cfg.proxy)
+              const manualDetail = hasManual
+                ? shortProxyLabel(cfg.proxy)
+                : t('cmdOptManualNeedUrl')
+              const groupInspect = { name: 'inspect', label: t('cmdGroupInspect') }
+              const groupMode = { name: 'mode', label: t('cmdGroupMode') }
+              const groupPolicy = { name: 'policy', label: t('cmdGroupPolicy') }
+              return [
+                {
+                  id: 'status',
+                  label: t('cmdOptStatus'),
+                  detail: t('cmdOptStatusDetail'),
+                  group: groupInspect,
+                },
+                {
+                  id: 'test',
+                  label: t('cmdOptTest'),
+                  detail: t('cmdOptTestDetail'),
+                  group: groupInspect,
+                },
+                {
+                  id: 'log',
+                  label: t('cmdOptLog'),
+                  detail: t('cmdOptLogDetail'),
+                  group: groupInspect,
+                },
+                {
+                  id: 'direct',
+                  label: t('cmdOptDirect'),
+                  detail: t('cmdOptDirectDetail'),
+                  group: groupMode,
+                  active: cfg.mode === 'direct',
+                },
+                {
+                  id: 'system',
+                  label: t('cmdOptSystem'),
+                  detail: t('cmdOptSystemDetail'),
+                  group: groupMode,
+                  active: cfg.mode === 'system',
+                },
+                {
+                  id: 'manual',
+                  label: t('cmdOptManual'),
+                  detail: manualDetail,
+                  group: groupMode,
+                  active: cfg.mode === 'manual',
+                },
+                {
+                  id: cfg.fallbackDirect ? 'fallback off' : 'fallback on',
+                  label: cfg.fallbackDirect ? t('cmdOptFallbackOff') : t('cmdOptFallbackOn'),
+                  detail: cfg.fallbackDirect ? t('cmdOptFallbackOffDetail') : t('cmdOptFallbackOnDetail'),
+                  group: groupPolicy,
+                },
+              ]
+            },
+            onSelect: async (option, session) => {
+              const line = `/proxy ${option.id}`
+              if (typeof remoteCommands?.execute === 'function' && session?.sessionId) {
+                const res = await remoteCommands.execute(session.sessionId, line, [])
+                if (res?.ok && res.value?.result) {
+                  handleProxyCommandResult(session.sessionId, res.value.result)
+                } else if (res && !res.ok) {
+                  showCommandToast({ kind: 'error', text: res.error?.message || t('saveFailed') }, detectCommandFeedbackReason(session.sessionId))
+                }
+                return
+              }
+              if (MODES.includes(option.id)) {
+                await scope.set('mode', option.id)
+                void routeStore.refresh(false, true)
+              }
+            },
+          },
+        }), 'dsh-proxy: /proxy quick picker')
+      })
     }
 
     return { inject: ['slots', 'locale', 'configForms'], apply }
