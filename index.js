@@ -18,6 +18,7 @@ import {
   PROXY_TOOLS_RETIREMENT,
   createAgentProxyController,
   formatRuntimeProxyContext,
+  redactAnyUrl,
 } from './lib/agent-surface.js'
 import { DEFAULT_TEST_URL, PROVIDER_MODES, PROXY_MODES, ROUTING_POLICIES, createEngine, isLocalOrLanProbeHost, normalizeProbeUrl, readSection, redactProxyUrl } from './lib/proxy-core.js'
 
@@ -200,8 +201,17 @@ function httpOrigin(raw) {
   }
 }
 
+/** Extract the first valid http(s) origin from a provider settings node without empty-string short-circuiting. */
+function firstHttpOrigin(node) {
+  if (!node || typeof node !== 'object') return null
+  return httpOrigin(node.baseURL)
+    || httpOrigin(node.baseUrl)
+    || httpOrigin(node.endpoint)
+    || httpOrigin(node.protocol?.baseURL)
+}
+
 /** Fallback probe origins for well-known providers whose adapters omit `defaultBaseURL`. */
-const WELL_KNOWN_PROVIDER_ORIGINS = {
+const WELL_KNOWN_PROVIDER_ORIGINS = Object.assign(Object.create(null), {
   'deepseek-official': 'https://api.deepseek.com',
   'deepseek-account': 'https://api.deepseek.com',
   anthropic: 'https://api.anthropic.com',
@@ -211,7 +221,7 @@ const WELL_KNOWN_PROVIDER_ORIGINS = {
   groq: 'https://api.groq.com',
   xai: 'https://api.x.ai',
   mistral: 'https://api.mistral.ai',
-}
+})
 
 /** Build once-per-snapshot lookup maps so resolving N providers never calls `settings.describe()` N times. */
 function buildProbeLookup(llm, settings, preConfigurable = null) {
@@ -234,9 +244,7 @@ function buildProbeLookup(llm, settings, preConfigurable = null) {
         if (provMap && typeof provMap === 'object' && !Array.isArray(provMap)) {
           for (const [pid, entry] of Object.entries(provMap)) {
             if (!pid || !entry || typeof entry !== 'object' || customProviderOrigins.has(pid)) continue
-            const origin = httpOrigin(
-              entry.baseURL ?? entry.baseUrl ?? entry.endpoint ?? entry.protocol?.baseURL,
-            )
+            const origin = firstHttpOrigin(entry)
             if (origin) customProviderOrigins.set(pid, origin)
           }
         }
@@ -273,9 +281,7 @@ function resolveProviderProbeTarget(llm, settings, providerId, customTestUrl = '
           if (!node || typeof node !== 'object') { node = undefined; break }
           node = node[seg]
         }
-        const configured = httpOrigin(
-          node?.baseURL ?? node?.baseUrl ?? node?.endpoint ?? node?.protocol?.baseURL,
-        )
+        const configured = firstHttpOrigin(node)
         if (configured) return { url: configured, source: 'config' }
       }
 
@@ -311,10 +317,12 @@ function collectProbeTargets(llm, settings, availableProviders, configuredProvid
     if (id) ids.add(id)
   }
   const lookup = buildProbeLookup(llm, settings, preConfigurable)
-  const targets = {}
-  const safeTargets = {}
+  const targets = Object.create(null)
+  const safeTargets = Object.create(null)
   for (const id of ids) {
-    const customTestUrl = configuredProviders?.[id]?.testUrl ?? ''
+    const customTestUrl = (configuredProviders && Object.hasOwn(configuredProviders, id))
+      ? (configuredProviders[id]?.testUrl ?? '')
+      : ''
     const autoTarget = resolveProviderProbeTarget(llm, settings, id, '', lookup, sec)
     const activeTarget = customTestUrl
       ? resolveProviderProbeTarget(llm, settings, id, customTestUrl, lookup, sec)
@@ -336,16 +344,47 @@ function collectProbeTargets(llm, settings, availableProviders, configuredProvid
 
 const MAX_JSON_BODY_BYTES = 64 * 1024
 
-/** Read and validate a plain-object JSON request body with size cap. */
+/** Read and validate a plain-object JSON request body with streaming size cap. */
 async function readJsonBody(request) {
+  const rawLen = request?.headers?.get?.('content-length')
+  if (rawLen != null && rawLen !== '') {
+    const declared = Number(rawLen)
+    if (Number.isFinite(declared) && declared > MAX_JSON_BODY_BYTES) {
+      return { ok: false, status: 413, error: 'Request body too large' }
+    }
+  }
   let text = ''
   try {
-    text = await request.text()
+    if (request?.body && typeof request.body.getReader === 'function') {
+      const reader = request.body.getReader()
+      const chunks = []
+      let totalBytes = 0
+      try {
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          const buf = value instanceof Uint8Array
+            ? Buffer.from(value.buffer, value.byteOffset, value.byteLength)
+            : Buffer.from(String(value), 'utf8')
+          totalBytes += buf.byteLength
+          if (totalBytes > MAX_JSON_BODY_BYTES) {
+            await reader.cancel().catch(() => {})
+            return { ok: false, status: 413, error: 'Request body too large' }
+          }
+          chunks.push(buf)
+        }
+      } finally {
+        try { reader.releaseLock?.() } catch {}
+      }
+      text = totalBytes > 0 ? Buffer.concat(chunks, totalBytes).toString('utf8') : ''
+    } else {
+      text = await request.text()
+      if (Buffer.byteLength(text, 'utf8') > MAX_JSON_BODY_BYTES) {
+        return { ok: false, status: 413, error: 'Request body too large' }
+      }
+    }
   } catch {
     return { ok: false, status: 400, error: 'Failed to read request body' }
-  }
-  if (Buffer.byteLength(text, 'utf8') > MAX_JSON_BODY_BYTES) {
-    return { ok: false, status: 413, error: 'Request body too large' }
   }
   if (!text.trim()) return { ok: true, body: {} }
   try {
@@ -438,6 +477,7 @@ export function apply(ctx, config) {
   let providerMetaCache = null
   let providerMetaCachedAt = 0
   let providerMetaVersion = 0
+  let lastProviderMetaSig = ''
   // Event-invalidated on settings/volatile/service changes; 60s fallback TTL avoids hot settings.describe() scans.
   const PROVIDER_META_TTL_MS = 60_000
   const invalidateProviderMeta = () => {
@@ -467,7 +507,8 @@ export function apply(ctx, config) {
       preConfigurable,
     )
     const nextMetaJson = JSON.stringify([availableProviders, safeTargets])
-    if (!providerMetaCache || providerMetaCache.sig !== nextMetaJson) {
+    if (nextMetaJson !== lastProviderMetaSig) {
+      lastProviderMetaSig = nextMetaJson
       providerMetaVersion += 1
     }
     providerMetaCache = {
@@ -476,6 +517,7 @@ export function apply(ctx, config) {
       safeProbeTargets: safeTargets,
       lookup,
       sig: nextMetaJson,
+      version: providerMetaVersion,
     }
     providerMetaCachedAt = now
     return providerMetaCache
@@ -494,6 +536,7 @@ export function apply(ctx, config) {
   }
 
   const persistPatch = async (patch) => {
+    if (disposed) throw new Error('dsh-proxy plugin is disposed')
     if (!patch || typeof patch !== 'object') return
     const mergedPatch = memoryPatch ? { ...memoryPatch, ...patch } : patch
     if (settingsService && typeof settingsService.mutate === 'function') {
@@ -503,6 +546,7 @@ export function apply(ctx, config) {
         value,
       }))
       const res = await settingsService.mutate(name, ops)
+      if (disposed) return
       if (res === false || (res && typeof res === 'object' && res.ok === false)) {
         throw new Error(res?.error || 'Settings store rejected proxy config write (read-only or conflict)')
       }
@@ -511,12 +555,14 @@ export function apply(ctx, config) {
     }
     if (settingsService && typeof settingsService.update === 'function') {
       const res = await settingsService.update(name, mergedPatch)
+      if (disposed) return
       if (res === false || (res && typeof res === 'object' && res.ok === false)) {
         throw new Error(res?.error || 'Settings store rejected proxy config update')
       }
       memoryPatch = null
       return
     }
+    if (disposed) throw new Error('dsh-proxy plugin is disposed')
     memoryPatch = mergedPatch
     invalidateProviderMeta()
     engine.apply(section())
@@ -767,8 +813,10 @@ export function apply(ctx, config) {
       syncHostCommandRegistration()
     }, 'dsh-proxy: web surface command handoff')
 
-    let cachedStatusEtag = ''
-    let cachedStatusBody = ''
+    const statusCache = {
+      false: { etag: '', body: '' },
+      true: { etag: '', body: '' },
+    }
 
     const disposeStatus = connectionCtx.connection?.fetch?.register?.({
       path: STATUS_PATH,
@@ -827,7 +875,7 @@ export function apply(ctx, config) {
             detectedSystemProxy?.endpoint ?? '',
             detectedSystemProxy?.source ?? '',
             diskVersion ?? BOOT_VERSION ?? '',
-            providerMetaVersion,
+            meta.version,
             provHealthSig,
             logSig,
           ].join('\0')
@@ -839,8 +887,9 @@ export function apply(ctx, config) {
               headers: { etag, 'cache-control': 'no-store' },
             })
           }
-          if (etag === cachedStatusEtag && cachedStatusBody) {
-            return new Response(cachedStatusBody, {
+          const cacheSlot = statusCache[includeLogs]
+          if (etag === cacheSlot.etag && cacheSlot.body) {
+            return new Response(cacheSlot.body, {
               status: 200,
               headers: {
                 'content-type': 'application/json; charset=utf-8',
@@ -869,8 +918,8 @@ export function apply(ctx, config) {
             diskVersion: diskVersion ?? BOOT_VERSION,
             restartRequired: Boolean(BOOT_VERSION && diskVersion && diskVersion !== BOOT_VERSION),
           })
-          cachedStatusEtag = etag
-          cachedStatusBody = bodyJson
+          cacheSlot.etag = etag
+          cacheSlot.body = bodyJson
           return new Response(bodyJson, {
             status: 200,
             headers: {
@@ -943,9 +992,12 @@ export function apply(ctx, config) {
               diagUrl = normalized
             } else if (provider) {
               const meta = getProviderMeta(false)
-              const savedTestUrl = currentSection.providers?.[provider]?.testUrl ?? ''
-              diagUrl = meta.probeTargets?.[provider]?.url
-                ?? resolveProviderProbeTarget(llmService, settingsService, provider, savedTestUrl, meta.lookup, currentSection).url
+              const savedTestUrl = (currentSection.providers && Object.hasOwn(currentSection.providers, provider))
+                ? (currentSection.providers[provider]?.testUrl ?? '')
+                : ''
+              diagUrl = (meta.probeTargets && Object.hasOwn(meta.probeTargets, provider))
+                ? meta.probeTargets[provider].url
+                : resolveProviderProbeTarget(llmService, settingsService, provider, savedTestUrl, meta.lookup, currentSection).url
             } else {
               diagUrl = DEFAULT_TEST_URL
             }
@@ -965,7 +1017,10 @@ export function apply(ctx, config) {
             via: resolvedVia,
             force: Boolean(body?.force),
           })
-          return Response.json(result, { headers: { 'cache-control': 'no-store' } })
+          const safeResult = result?.target
+            ? { ...result, target: redactProbeUrl(result.target) }
+            : result
+          return Response.json(safeResult, { headers: { 'cache-control': 'no-store' } })
         }
 
         const rawRequestedUrl = typeof body?.url === 'string' ? body.url.trim() : ''
@@ -1030,14 +1085,17 @@ export function apply(ctx, config) {
         }
 
         if (provider) {
-          const savedTestUrl = currentSection.providers?.[provider]?.testUrl ?? ''
+          const savedTestUrl = (currentSection.providers && Object.hasOwn(currentSection.providers, provider))
+            ? (currentSection.providers[provider]?.testUrl ?? '')
+            : ''
           let resolved
           if (requestedUrl) {
             resolved = { url: requestedUrl, source: 'custom' }
           } else {
             const meta = getProviderMeta(false)
-            resolved = meta.probeTargets?.[provider]
-              ?? resolveProviderProbeTarget(llmService, settingsService, provider, savedTestUrl, meta.lookup, currentSection)
+            resolved = (meta.probeTargets && Object.hasOwn(meta.probeTargets, provider))
+              ? meta.probeTargets[provider]
+              : resolveProviderProbeTarget(llmService, settingsService, provider, savedTestUrl, meta.lookup, currentSection)
           }
           const isDefault204 = resolved.url === DEFAULT_TEST_URL
           const probed = await runUnifiedProbe(
@@ -1119,8 +1177,11 @@ export function apply(ctx, config) {
         const rawUrl = typeof body?.url === 'string' ? body.url.trim() : ''
         const provider = typeof body?.provider === 'string' ? body.provider.trim() : ''
         const diag = engine.diagnoseUrl(rawUrl, provider)
-        return Response.json(diag, {
-          status: diag.ok ? 200 : 400,
+        const safeDiag = !diag.ok && diag.error
+          ? { ...diag, error: redactAnyUrl(diag.error) }
+          : diag
+        return Response.json(safeDiag, {
+          status: safeDiag.ok ? 200 : 400,
           headers: { 'cache-control': 'no-store' },
         })
       },
